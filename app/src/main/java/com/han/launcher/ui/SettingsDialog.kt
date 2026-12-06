@@ -9,7 +9,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -50,7 +49,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import com.han.launcher.data.AmapTrafficLightBus
 import com.han.launcher.data.AppEntry
 import com.han.launcher.data.AutoLaunchConfig
@@ -136,12 +134,7 @@ fun SettingsDialog(apps: List<AppEntry>, onDismiss: () -> Unit) {
         modifier = Modifier
             .fillMaxSize()
             .background(Brush.verticalGradient(listOf(BgTop, BgBottom)))
-            // 吃掉空白区域的点击，避免透传到下面的桌面
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null
-            ) { }
-            .padding(start = 48.dp, end = 48.dp, top = 14.dp, bottom = 14.dp)
+            .padding(start = 48.dp, end = 48.dp, top = 18.dp, bottom = 14.dp)
     ) {
             // ---------- 标题 ----------
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -163,8 +156,8 @@ fun SettingsDialog(apps: List<AppEntry>, onDismiss: () -> Unit) {
                 Spacer(Modifier.weight(1f))
                 Box(
                     modifier = Modifier
-                        .size(34.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(12.dp))
                         .background(Color.White.copy(alpha = 0.06f))
                         .clickable {
                             refresh.intValue++
@@ -754,7 +747,7 @@ fun SettingsDialog(apps: List<AppEntry>, onDismiss: () -> Unit) {
                     color = TextSecondary,
                     modifier = Modifier.padding(top = 4.dp)
                 )
-        }
+            }
     }
 
     if (showAutoAppPicker) {

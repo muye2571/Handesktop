@@ -246,10 +246,10 @@ fun HomeScreen(
                 )
             }
         }
-    }
-
-    if (showSettings) {
-        SettingsDialog(apps = apps, onDismiss = { showSettings = false })
+        if (showSettings) {
+            // 放在同一个 Box 里，保证盖在桌面之上且能正常接管点击
+            SettingsDialog(apps = apps, onDismiss = { showSettings = false })
+        }
     }
 
     // 长按常用应用 → 选择替换的 App
