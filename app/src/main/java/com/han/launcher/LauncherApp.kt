@@ -20,6 +20,13 @@ import com.han.launcher.data.VehicleDataSource
 import com.han.launcher.data.automation.AutomationEngine
 import com.han.launcher.data.automation.AutomationLog
 import com.han.launcher.data.automation.AutomationStore
+import com.han.launcher.service.MediaListenerService
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 
 class LauncherApp : Application() {
 
@@ -51,6 +58,9 @@ class LauncherApp : Application() {
 
     private var trafficLightReceiver: BroadcastReceiver? = null
 
+    /** 通知监听看门狗用 */
+    private val watchdogScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
     override fun onCreate() {
         super.onCreate()
         // 顶栏 5G 判断需要 ServiceState.getNrState()（隐藏 API）
@@ -79,5 +89,15 @@ class LauncherApp : Application() {
 
         // 桌面启动后自动打开指定应用（如 QQ 音乐），再定时回桌面
         AutoLaunchRunner.schedule(this)
+
+        // 通知监听看门狗：车机 ssc_skip 会造成「已授权但未绑定」，
+        // 表现为消息红点不亮、歌词按钮点不动，这里定期 requestRebind 把它拉回来
+        watchdogScope.launch {
+            while (isActive) {
+                val connected = MediaListenerService.isConnected()
+                if (!connected) MediaListenerService.ensureConnected(this@LauncherApp)
+                delay(if (connected) 60_000L else 15_000L)
+            }
+        }
     }
 }

@@ -35,6 +35,18 @@ object PermissionUtils {
         return enabled.contains(context.packageName)
     }
 
+    /**
+     * 是否已授予通知使用权（设置里的「通知使用权 / 通知访问」）。
+     * 注意：已授权不等于已绑定，绑定状态看 NotificationCenter.connected。
+     */
+    fun isNotificationAccessEnabled(context: Context): Boolean {
+        val enabled = Settings.Secure.getString(
+            context.contentResolver,
+            "enabled_notification_listeners"
+        ) ?: return false
+        return enabled.split(':').any { it.startsWith(context.packageName) }
+    }
+
     fun isDefaultLauncher(context: Context): Boolean {
         val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
         val resolved = context.packageManager.resolveActivity(
@@ -75,6 +87,14 @@ object PermissionUtils {
         openSafely(
             context,
             Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS),
+            Intent(Settings.ACTION_SETTINGS)
+        )
+    }
+
+    fun openNotificationAccessSettings(context: Context) {
+        openSafely(
+            context,
+            Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"),
             Intent(Settings.ACTION_SETTINGS)
         )
     }

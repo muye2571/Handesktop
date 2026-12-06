@@ -92,7 +92,9 @@ import com.han.launcher.ui.theme.Danger
 import com.han.launcher.ui.theme.Success
 import com.han.launcher.ui.theme.TextPrimary
 import com.han.launcher.ui.theme.TextSecondary
+import com.han.launcher.ui.theme.Warning
 import com.han.launcher.service.LauncherAccessibilityService
+import com.han.launcher.service.MediaListenerService
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -302,6 +304,7 @@ private fun LauncherBackground() {
 fun TopBar(vehicle: VehicleState, status: SystemStatus) {
     val context = LocalContext.current
     val notificationCount by NotificationCenter.count.collectAsState()
+    val notifConnected by NotificationCenter.connected.collectAsState()
     val shape = RoundedCornerShape(bottomStart = 16.dp, bottomEnd = 16.dp)
     val now by produceState(initialValue = Date()) {
         while (true) {
@@ -430,7 +433,7 @@ fun TopBar(vehicle: VehicleState, status: SystemStatus) {
                 )
 
                 // 消息提醒放在顶栏最右侧
-                NotificationBell(context, notificationCount)
+                NotificationBell(context, notificationCount, notifConnected)
             }
         }
     }
@@ -478,14 +481,23 @@ const val TOP_BAR_HEIGHT_DP = 36
 /** 底栏（含上边距）总高度，全局悬浮底栏用这个值 */
 const val BOTTOM_BAR_TOTAL_DP = 58
 
-/** 顶栏消息铃铛：有活跃通知显示红点，点击拉下通知列表 */
+/**
+ * 顶栏消息铃铛：有活跃通知显示红点，点击拉下通知列表。
+ *
+ * 通知监听没连上时，红点永远不会亮（车机 ssc_skip 的坑），
+ * 所以额外用一个琥珀色小点表示「监听掉线」，点击会先尝试重连。
+ */
 @Composable
-private fun NotificationBell(context: Context, count: Int) {
+private fun NotificationBell(context: Context, count: Int, connected: Boolean) {
     Box(
         modifier = Modifier
             .size(22.dp)
             .clip(RoundedCornerShape(6.dp))
             .clickable {
+                if (!connected) {
+                    MediaListenerService.ensureConnected(context)
+                    Toast.makeText(context, "通知使用权没连上，正在重连…", Toast.LENGTH_SHORT).show()
+                }
                 if (!LauncherAccessibilityService.openNotifications(context)) {
                     Toast.makeText(context, "打不开通知列表", Toast.LENGTH_SHORT).show()
                 }
@@ -498,13 +510,20 @@ private fun NotificationBell(context: Context, count: Int) {
             tint = if (count > 0) TextPrimary else TextSecondary,
             modifier = Modifier.size(17.dp)
         )
-        if (count > 0) {
-            Box(
+        when {
+            count > 0 -> Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .size(6.dp)
                     .clip(CircleShape)
                     .background(Color(0xFFFF4D4F))
+            )
+            !connected -> Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .size(5.dp)
+                    .clip(CircleShape)
+                    .background(Warning.copy(alpha = 0.75f))
             )
         }
     }

@@ -63,6 +63,7 @@ import com.han.launcher.R
 import com.han.launcher.data.AppEntry
 import com.han.launcher.data.NowPlaying
 import com.han.launcher.data.VehicleState
+import com.han.launcher.service.LyricToggle
 import com.han.launcher.service.MediaListenerService
 import com.han.launcher.ui.theme.Accent
 import com.han.launcher.ui.theme.CardBg
@@ -293,9 +294,17 @@ fun MediaMiniCard(
                 )
                 MediaIconButton(Icons.Default.SkipNext, "下一首", onClick = onNext)
                 LyricsButton {
-                    // 对应 QQ 音乐通知里的「词」按钮；失败再退回打开 QQ 音乐
-                    if (!MediaListenerService.toggleLyrics(context)) {
-                        musicApp?.let { launchApp(context, it.packageName) }
+                    // 对应 QQ 音乐通知里的「词」按钮；通知监听没连上时提示重连，
+                    // 连上了但没有「词」action（没在播放）才退回打开 QQ 音乐
+                    when (MediaListenerService.toggleLyrics(context)) {
+                        LyricToggle.OK -> Unit
+                        LyricToggle.NOT_CONNECTED -> Toast.makeText(
+                            context,
+                            "通知使用权没连上，正在重连…",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                        LyricToggle.NO_ACTION ->
+                            musicApp?.let { launchApp(context, it.packageName) }
                     }
                 }
             }

@@ -64,10 +64,12 @@ import com.han.launcher.data.EngineDiagnostics
 import com.han.launcher.data.GlobalBarsPrefs
 import com.han.launcher.data.LightSdkManager
 import com.han.launcher.data.NativeLightPrefs
+import com.han.launcher.data.NotificationCenter
 import com.han.launcher.data.SteeringWheelPrefs
 import com.han.launcher.data.UiPrefs
 import com.han.launcher.data.WheelDiagnostics
 import com.han.launcher.service.DebugHudService
+import com.han.launcher.service.MediaListenerService
 import com.han.launcher.service.OverlayBarsService
 import com.han.launcher.service.OverlayDesktopService
 import com.han.launcher.ui.theme.Accent
@@ -105,6 +107,10 @@ fun SettingsDialog(apps: List<AppEntry>, onDismiss: () -> Unit) {
     val accessibility = remember(refresh.intValue) {
         PermissionUtils.isAccessibilityEnabled(context)
     }
+    val notifAccess = remember(refresh.intValue) {
+        PermissionUtils.isNotificationAccessEnabled(context)
+    }
+    val notifBound by NotificationCenter.connected.collectAsState()
 
     // 隐藏的仪表文字测试：长按「设置」标题显示，只用于上车验证 setPlayMediaInfo
     var showDebug by remember { mutableStateOf(false) }
@@ -213,6 +219,20 @@ fun SettingsDialog(apps: List<AppEntry>, onDismiss: () -> Unit) {
                     desc = "软件管家里列出正在运行的应用",
                     granted = usage
                 ) { PermissionUtils.openUsageSettings(context) }
+
+                PermissionCard(
+                    title = "通知使用权",
+                    desc = when {
+                        !notifAccess -> "没授权：消息红点、媒体歌名、歌词按钮全都不工作"
+                        !notifBound -> "已授权但没连上（车机 ssc_skip），点这里重连"
+                        else -> "已连接：消息红点、媒体歌名、歌词按钮正常"
+                    },
+                    granted = notifAccess && notifBound
+                ) {
+                    // 已授权但没绑定：先请求系统重绑，再打开设置页让用户确认
+                    MediaListenerService.ensureConnected(context)
+                    PermissionUtils.openNotificationAccessSettings(context)
+                }
 
                 PermissionCard(
                     title = "无障碍服务",
