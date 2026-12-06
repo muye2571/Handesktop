@@ -1,33 +1,46 @@
 package com.han.launcher.data
 
 import android.content.Context
-import android.media.AudioManager
 import android.util.Log
 
 /**
- * 仪表盘顶部那行歌名，来自系统媒体信息：
- *   `AudioManager.getPlayMediaInfo() : MediaInfo`
- *   `AudioManager.setPlayMediaInfo(mode, MediaInfo)`
- * `MediaInfo` 是 BYD 加的类（`android.hardware.bydauto.multimedia.MediaInfo`），
- * 字段：fileName / artistName / albumName / duration。
+ * 仪表顶部那行「媒体信息」（原车放广播时显示节目名的那块）。
  *
- * 这个类只用于「设置 → 隐藏的仪表文字测试」：
- * 读当前媒体信息、写一段测试文字、再恢复，用来验证能不能占用仪表的歌名位。
- * 注意写的是系统级媒体状态，会影响车机媒体中心和本桌面的媒体卡显示，
- * 所以不要放进正式 UI，只在调试里手动触发。
+ * 走的是 BYD 框架自己的 `BYDAutoMultimediaDevice`：
+ *   getPlayMediaInfo() : MediaInfo
+ *   setPlayMediaInfo(mediaType, MediaInfo) : int   // 0 = MULTIMEDIA_COMMAND_SUCCESS
+ *
+ * MediaInfo 字段：fileName / artistName / albumName / duration。
+ * 之前走 AudioManager 的同名方法是错的——车机 framework 里只有
+ * `BYDAutoMultimediaDevice.setPlayMediaInfo`，所以一直失败。
+ *
+ * 写的是系统级媒体状态，会影响车机媒体中心和本桌面媒体卡，只在调试验证时手动触发。
  */
 class BydMultimediaDevice(context: Context) {
 
     private val app: Context = context.applicationContext ?: context
-    private val am: AudioManager? = runCatching {
-        app.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
-    }.getOrNull()
+    private val ctx: Context = runCatching { BypassContext(app) }.getOrDefault(app)
 
-    val available: Boolean get() = mediaInfoClass != null && am != null
+    private val cls: Class<*>? = runCatching {
+        Class.forName("android.hardware.bydauto.multimedia.BYDAutoMultimediaDevice")
+    }.onFailure { Log.d(TAG, "没有 BYDAutoMultimediaDevice: ${it.message}") }.getOrNull()
+
+    private val device: Any? = cls?.let { c ->
+        runCatching { c.getMethod("getInstance", Context::class.java).invoke(null, ctx) }
+            .onFailure { Log.w(TAG, "getInstance 失败: ${it.message}") }
+            .getOrNull()
+    }
 
     private val mediaInfoClass: Class<*>? = runCatching {
         Class.forName("android.hardware.bydauto.multimedia.MediaInfo")
     }.onFailure { Log.d(TAG, "没有 MediaInfo: ${it.message}") }.getOrNull()
+
+    val available: Boolean get() = device != null && mediaInfoClass != null
+
+    /** 最近一次写入的返回码 / 错误，设置页展示用 */
+    @Volatile
+    var lastResult: String = ""
+        private set
 
     data class Snapshot(
         val fileName: String?,
@@ -35,17 +48,19 @@ class BydMultimediaDevice(context: Context) {
         val albumName: String?,
         val duration: Int
     ) {
-        fun line(): String = "file=${fileName ?: "-"} | artist=${artistName ?: "-"} | album=${albumName ?: "-"} | ${duration}s"
+        fun line(): String =
+            "file=${fileName ?: "-"} | artist=${artistName ?: "-"} | album=${albumName ?: "-"} | ${duration}s"
     }
 
     /** 读当前仪表/媒体中心正在显示的媒体信息 */
     fun snapshot(): Snapshot? {
-        val manager = am ?: return null
-        val info = runCatching {
-            manager.javaClass.getMethod("getPlayMediaInfo").invoke(manager)
-        }.onFailure { Log.w(TAG, "getPlayMediaInfo 失败: ${it.message}") }.getOrNull() ?: return null
-        val c = info.javaClass
-        fun field(name: String): Any? = runCatching { c.getField(name).get(info) }.getOrNull()
+        val d = device ?: return null
+        val c = cls ?: return null
+        val info = runCatching { c.getMethod("getPlayMediaInfo").invoke(d) }
+            .onFailure { Log.w(TAG, "getPlayMediaInfo 失败: ${it.message}") }
+            .getOrNull() ?: return null
+        val ic = info.javaClass
+        fun field(name: String): Any? = runCatching { ic.getField(name).get(info) }.getOrNull()
         return Snapshot(
             fileName = field("fileName") as? String,
             artistName = field("artistName") as? String,
@@ -56,32 +71,52 @@ class BydMultimediaDevice(context: Context) {
 
     /**
      * 把一段文字写进系统媒体信息（仪表看到的歌名）。
-     * mode 是 AudioManager.setPlayMediaInfo 的第一个参数，原车媒体中心传什么没确认，
-     * 先默认 0，测试时如果无效再试 1。
+     * [mediaType] 用 MODE_MUSIC(=1)；返回 0 表示框架接受。
      */
-    fun write(fileName: String, artistName: String, mode: Int = 0): Boolean {
-        val manager = am ?: return false
-        val infoCls = mediaInfoClass ?: return false
+    fun write(fileName: String, artistName: String, mediaType: Int = MODE_MUSIC): Boolean {
+        val d = device
+        val c = cls
+        val infoCls = mediaInfoClass
+        if (d == null || c == null || infoCls == null) {
+            lastResult = "没有 BYDAutoMultimediaDevice / MediaInfo"
+            Log.w(TAG, lastResult)
+            return false
+        }
         HiddenApi.unseal()
         val info = runCatching { infoCls.getDeclaredConstructor().newInstance() }
             .onFailure { Log.w(TAG, "创建 MediaInfo 失败: ${it.message}") }
-            .getOrNull() ?: return false
+            .getOrNull()
+        if (info == null) {
+            lastResult = "创建 MediaInfo 失败"
+            return false
+        }
         runCatching {
             infoCls.getField("fileName").set(info, fileName)
             infoCls.getField("artistName").set(info, artistName)
-            infoCls.getField("albumName").set(info, "汉桌面测试")
+            infoCls.getField("albumName").set(info, "汉桌面")
             infoCls.getField("duration").set(info, 0)
-        }.onFailure { Log.w(TAG, "填 MediaInfo 失败: ${it.message}") }.getOrElse { return false }
+        }.onFailure {
+            Log.w(TAG, "填 MediaInfo 失败: ${it.message}")
+            lastResult = "填字段失败: ${it.message}"
+            return false
+        }
 
         return runCatching {
-            manager.javaClass.getMethod(
+            val m = c.getMethod(
                 "setPlayMediaInfo",
                 Int::class.javaPrimitiveType,
                 infoCls
-            ).invoke(manager, mode, info)
-            Log.i(TAG, "已写入媒体信息: $fileName / $artistName (mode=$mode)")
-            true
-        }.onFailure { Log.w(TAG, "setPlayMediaInfo 失败: ${it.message}") }.getOrDefault(false)
+            )
+            val ret = (m.invoke(d, mediaType, info) as? Number)?.toInt()
+            val ok = ret == MULTIMEDIA_COMMAND_SUCCESS
+            lastResult = "setPlayMediaInfo(type=$mediaType) ret=$ret"
+            Log.i(TAG, "$lastResult ok=$ok")
+            ok
+        }.onFailure {
+            lastResult = "setPlayMediaInfo 失败: ${it.message}"
+            Log.w(TAG, lastResult)
+            false
+        }.getOrDefault(false)
     }
 
     fun restore(s: Snapshot): Boolean =
@@ -89,5 +124,11 @@ class BydMultimediaDevice(context: Context) {
 
     companion object {
         private const val TAG = "HanMultimedia"
+
+        /** BYDAutoMultimediaDevice.MODE_MUSIC */
+        const val MODE_MUSIC = 1
+
+        /** BYDAutoMultimediaDevice.MULTIMEDIA_COMMAND_SUCCESS */
+        const val MULTIMEDIA_COMMAND_SUCCESS = 0
     }
 }

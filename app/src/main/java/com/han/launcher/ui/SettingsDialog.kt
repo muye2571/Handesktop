@@ -554,8 +554,8 @@ fun SettingsDialog(apps: List<AppEntry>, onDismiss: () -> Unit) {
                                 val ok = mediaDevice.write(np.title, np.artist)
                                 Toast.makeText(
                                     context,
-                                    if (ok) "已写入：${np.title}" else "写入失败",
-                                    Toast.LENGTH_SHORT
+                                    if (ok) "已写入：${np.title}" else "失败：${mediaDevice.lastResult}",
+                                    Toast.LENGTH_LONG
                                 ).show()
                             }
                         }
