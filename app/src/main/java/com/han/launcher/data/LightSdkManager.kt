@@ -291,6 +291,12 @@ object LightSdkManager {
         ticker = scope.launch {
             while (isActive) {
                 delay(1000)
+                val ctx = appContext
+                // 设置里关掉「投红绿灯到仪表」：立刻停止推送，并撤掉之前写上去的读秒
+                if (ctx != null && !NativeLightPrefs.pushToCluster(ctx)) {
+                    if (lastPushedText.isNotEmpty()) clearCluster()
+                    continue
+                }
                 val st = _state.value ?: continue
                 // 只保留 6 秒内的数据；每秒按 curEndTime 重新计算读秒
                 if (System.currentTimeMillis() - st.updatedAt > 6000) {
@@ -307,6 +313,21 @@ object LightSdkManager {
                 pushToCluster(next)
             }
         }
+    }
+
+    /** 红绿灯当前是否正占用仪表（开关打开且数据在 6 秒内） */
+    fun isClusterActive(context: Context): Boolean {
+        if (!NativeLightPrefs.pushToCluster(context)) return false
+        val st = _state.value ?: return false
+        return System.currentTimeMillis() - st.updatedAt <= 6000L
+    }
+
+    /** 设置里关掉「投红绿灯到仪表」时调用：马上清空仪表上的读秒 */
+    fun clearClusterNow() {
+        lastPushedText = ""
+        lastPushAt = 0L
+        runCatching { ClusterLightDisplay.get()?.clear() }
+        Log.d(TAG, "投红绿灯开关关闭，清空仪表")
     }
 
     private fun pushToCluster(st: LightState) {

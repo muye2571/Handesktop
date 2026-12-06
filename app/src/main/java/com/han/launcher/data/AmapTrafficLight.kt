@@ -194,13 +194,17 @@ class ClusterTrafficLightBridge(private val context: Context) {
             AmapTrafficLightBus.state.collect { light ->
                 if (light == null) return@collect
                 if (!DebugPrefs.amapClusterEnabled(context)) return@collect
+                // 「投红绿灯到仪表」总开关关掉时不推
+                if (!NativeLightPrefs.pushToCluster(context)) return@collect
                 push(light.label())
             }
         }
         jobs += scope.launch {
             while (isActive) {
                 delay(1000)
-                if (!DebugPrefs.amapClusterEnabled(context)) {
+                val enabled = DebugPrefs.amapClusterEnabled(context) &&
+                    NativeLightPrefs.pushToCluster(context)
+                if (!enabled) {
                     // 关闭开关后把之前推的文字撤掉
                     if (lastText.isNotEmpty()) {
                         clearCluster()

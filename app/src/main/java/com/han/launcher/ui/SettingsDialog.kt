@@ -129,6 +129,7 @@ fun SettingsDialog(apps: List<AppEntry>, onDismiss: () -> Unit) {
     var autoLaunch by remember { mutableStateOf(AutoLaunchPrefs.load(context)) }
     var showAutoAppPicker by remember { mutableStateOf(false) }
     var titleSync by remember { mutableStateOf(InstrumentTitlePrefs.isEnabled(context)) }
+    var lightCluster by remember { mutableStateOf(NativeLightPrefs.pushToCluster(context)) }
     val trafficLight by AmapTrafficLightBus.state.collectAsState()
     val scope = rememberCoroutineScope()
     // 每秒重算一次诊断摘要（这些值在普通对象里，不是 Compose State）
@@ -471,9 +472,9 @@ fun SettingsDialog(apps: List<AppEntry>, onDismiss: () -> Unit) {
                         .padding(horizontal = 16.dp, vertical = 10.dp)
                 ) {
                     Column(Modifier.weight(1f)) {
-                        Text("歌名同步到仪表", fontSize = 14.sp, color = TextPrimary)
+                        Text("投歌名到仪表", fontSize = 14.sp, color = TextPrimary)
                         Text(
-                            "把正在播放的歌名推到仪表顶部；系统媒体一变就会被覆盖，开启后会自动重推",
+                            "把正在播放的歌名推到仪表顶部，系统媒体一变会自动重推",
                             fontSize = 10.sp,
                             color = TextSecondary
                         )
@@ -499,7 +500,37 @@ fun SettingsDialog(apps: List<AppEntry>, onDismiss: () -> Unit) {
                         .padding(horizontal = 16.dp, vertical = 10.dp)
                 ) {
                     Column(Modifier.weight(1f)) {
-                        Text("原生红绿灯 → 仪表（实验）", fontSize = 14.sp, color = TextPrimary)
+                        Text("投红绿灯到仪表", fontSize = 14.sp, color = TextPrimary)
+                        Text(
+                            "红绿灯读秒推到仪表；需要红绿灯有数据（当前 SDK 还是 status=2 没数据）",
+                            fontSize = 10.sp,
+                            color = TextSecondary
+                        )
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Switch(
+                        checked = lightCluster,
+                        onCheckedChange = {
+                            lightCluster = it
+                            NativeLightPrefs.setPushToCluster(context, it)
+                            // 关掉时立刻把仪表上的读秒撤掉，不再参与推送
+                            if (!it) LightSdkManager.clearClusterNow()
+                            refresh.intValue++
+                        }
+                    )
+                }
+
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color.White.copy(alpha = 0.05f))
+                        .padding(horizontal = 16.dp, vertical = 10.dp)
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("原生红绿灯 SDK（实验）", fontSize = 14.sp, color = TextPrimary)
                         Text(
                             "liblight.so + GPS，不依赖车机高德广播；" +
                                 "需要位置权限和网络，AK 来自参考桌面",

@@ -49,6 +49,28 @@ class LauncherAccessibilityService : AccessibilityService() {
     @Volatile
     private var foregroundPkg = ""
 
+    /** 给全局顶栏/底栏用的 WindowManager（无障碍服务的 context 才允许加 type 2032 窗口） */
+    private var overlayWindowManager: android.view.WindowManager? = null
+
+    /**
+     * 以无障碍悬浮窗（TYPE_ACCESSIBILITY_OVERLAY = 2032）形式挂载一个 View。
+     * 千古桌面就是这么做的：不隐藏原车系统栏，用更高层级的无障碍悬浮窗直接盖在上面，
+     * 这样应用仍按系统栏留边，不会被我们的栏盖住。
+     */
+    fun addOverlayWindow(view: android.view.View, lp: android.view.WindowManager.LayoutParams): Boolean =
+        runCatching {
+            val wm = overlayWindowManager
+                ?: (getSystemService(android.content.Context.WINDOW_SERVICE) as android.view.WindowManager)
+                    .also { overlayWindowManager = it }
+            wm.addView(view, lp)
+            true
+        }.onFailure { android.util.Log.w("HanAccessibility", "addOverlayWindow 失败: ${it.message}") }
+            .getOrDefault(false)
+
+    fun removeOverlayWindow(view: android.view.View) {
+        runCatching { overlayWindowManager?.removeView(view) }
+    }
+
     private var lastPanoCheckAt = 0L
     private var lastPanoActive: Boolean? = null
 
@@ -423,6 +445,9 @@ class LauncherAccessibilityService : AccessibilityService() {
 
         @Volatile
         private var instance: LauncherAccessibilityService? = null
+
+        /** 给全局顶栏/底栏用：拿到正在运行的无障碍服务实例 */
+        fun host(): LauncherAccessibilityService? = instance
 
         /** 模拟系统返回键（桌面接管 Home 之后，返回键需要靠无障碍全局动作） */
         fun goBack(): Boolean =

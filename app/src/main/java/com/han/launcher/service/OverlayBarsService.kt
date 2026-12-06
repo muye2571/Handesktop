@@ -77,6 +77,8 @@ class OverlayBarsService : Service() {
     private var topView: ComposeView? = null
     private var bottomView: ComposeView? = null
     private var showing = false
+    /** 这一轮是不是挂在无障碍服务上的（true 就不用还原系统栏） */
+    private var usingA11y = false
 
     private val owner = BarsOwner()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -217,22 +219,37 @@ class OverlayBarsService : Service() {
         if (showing) return
         val top = topView ?: return
         val bottom = bottomView ?: return
-        // 系统栏的窗口层级比 TYPE_APPLICATION_OVERLAY 高，不隐藏的话我们的栏会被压在下面，
-        // 所以只能把原车顶栏底栏藏起来，再在同一个位置画自己的。
-        // 代价：应用会按「全屏」重新布局，顶部/底部这么高的一条会被我们的栏盖住。
-        setSystemBarsHidden(true)
-        runCatching { windowManager.addView(top, topParams()) }
-        runCatching { windowManager.addView(bottom, bottomParams()) }
+        // 首选：交给无障碍服务挂 TYPE_ACCESSIBILITY_OVERLAY（和千古桌面同款，层级在系统栏之上），
+        // 这样原车系统栏不用隐藏，应用会正常让位。
+        val host = LauncherAccessibilityService.host()
+        val ok = host != null &&
+            host.addOverlayWindow(top, topParams()) &&
+            host.addOverlayWindow(bottom, bottomParams())
+
+        usingA11y = ok
+        if (!ok) {
+            runCatching { host?.removeOverlayWindow(top) }
+            runCatching { host?.removeOverlayWindow(bottom) }
+            // 回退：普通悬浮窗 + 隐藏系统栏（老方案）
+            setSystemBarsHidden(true)
+            runCatching { windowManager.addView(top, topParams(legacy = true)) }
+            runCatching { windowManager.addView(bottom, bottomParams(legacy = true)) }
+        }
         showing = true
     }
 
     private fun removeBars() {
         if (!showing) return
-        topView?.let { runCatching { windowManager.removeView(it) } }
-        bottomView?.let { runCatching { windowManager.removeView(it) } }
+        if (usingA11y) {
+            val host = LauncherAccessibilityService.host()
+            topView?.let { host?.removeOverlayWindow(it) }
+            bottomView?.let { host?.removeOverlayWindow(it) }
+        } else {
+            topView?.let { runCatching { windowManager.removeView(it) } }
+            bottomView?.let { runCatching { windowManager.removeView(it) } }
+            if (!OverlayDesktopService.isShowing) setSystemBarsHidden(false)
+        }
         showing = false
-        // 这里不恢复系统栏：汉桌面自己也要靠「系统栏已隐藏」才能显示自己的顶栏。
-        // 只有服务真正销毁（用户关掉开关）时才还原。
     }
 
     /** 需要 WRITE_SECURE_SETTINGS（已通过 ADB 授权） */
@@ -246,11 +263,11 @@ class OverlayBarsService : Service() {
         }
     }
 
-    private fun topParams(): WindowManager.LayoutParams =
+    private fun topParams(legacy: Boolean = false): WindowManager.LayoutParams =
         WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             dp(TOP_BAR_HEIGHT_DP),
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            overlayType(legacy),
             BASE_FLAGS,
             PixelFormat.TRANSLUCENT
         ).apply {
@@ -258,20 +275,44 @@ class OverlayBarsService : Service() {
             y = 0
         }
 
-    private fun bottomParams(): WindowManager.LayoutParams =
+    private fun bottomParams(legacy: Boolean = false): WindowManager.LayoutParams =
         WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             dp(BOTTOM_BAR_TOTAL_DP),
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            overlayType(legacy),
             BASE_FLAGS,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.BOTTOM or Gravity.START
-            y = 0
+            // 无障碍悬浮窗按「应用区」（1080 - 90 导航栏 = 990）布局，
+            // 只靠 flag 顶不到屏幕最下面；底部再往下补一个导航栏高度，
+            // 底栏才真正贴在屏幕最底部、盖住原车那条 OFF/返回/主页。
+            // BOTTOM 重力下 y 为正会往上移，所以要取负值把栏往下压，盖住原车导航栏
+            y = if (legacy) 0 else -navBarHeight()
         }
+
+    /**
+     * 2032 = TYPE_ACCESSIBILITY_OVERLAY（和千古桌面同款，层级在系统栏之上）。
+     * 拿不到就用回 2038 = TYPE_APPLICATION_OVERLAY。
+     */
+    private fun overlayType(legacy: Boolean): Int =
+        if (legacy) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else 2032
 
     private fun dp(value: Int): Int =
         (value * resources.displayMetrics.density).toInt()
+
+    /**
+     * 原车导航栏高度（px）。
+     * 无障碍悬浮窗会被导航栏 inset 掉，底栏要再往下压这么多才能盖住它。
+     */
+    private fun navBarHeight(): Int {
+        val id = resources.getIdentifier("navigation_bar_height", "dimen", "android")
+        return if (id > 0) {
+            runCatching { resources.getDimensionPixelSize(id) }.getOrDefault(dp(BOTTOM_BAR_TOTAL_DP))
+        } else {
+            dp(BOTTOM_BAR_TOTAL_DP)
+        }
+    }
 
     private fun openPanel(panel: String) {
         PanelBus.request(panel)

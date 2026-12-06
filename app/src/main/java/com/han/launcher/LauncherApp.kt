@@ -5,13 +5,13 @@ import android.content.BroadcastReceiver
 import com.han.launcher.data.AmapTrafficLightBus
 import com.han.launcher.data.AutoLaunchRunner
 import com.han.launcher.data.BydClimateDataSource
-import com.han.launcher.data.BydInstrumentDevice
 import com.han.launcher.data.BydVehicleDataSource
 import com.han.launcher.data.ClimateDataSource
 import com.han.launcher.data.ClusterLightDisplay
 import com.han.launcher.data.ClusterTrafficLightBridge
 import com.han.launcher.data.HiddenApi
 import com.han.launcher.data.InstrumentTitlePrefs
+import com.han.launcher.data.InstrumentTitlePusher
 import com.han.launcher.data.LightSdkManager
 import com.han.launcher.data.MockClimateDataSource
 import com.han.launcher.data.NativeLightPrefs
@@ -103,9 +103,10 @@ class LauncherApp : Application() {
             }
         }
 
-        // 歌名同步到仪表（设置里的开关）：系统媒体一变就覆盖仪表文字，所以要定时重推
+        // 歌名 → 仪表看门狗（设置 → 功能 → 投歌名到仪表）：
+        // 系统媒体信息一变就会覆盖仪表文字。2 秒轮询；换歌时连推 3 次（间隔 800ms）
+        // 抢在系统覆盖之前打上去，之后每 15 秒补推一次。
         val npRepo = NowPlayingRepository(this).also { it.start() }
-        val instrument = BydInstrumentDevice(this)
         watchdogScope.launch {
             var lastPushed = ""
             var lastPushAt = 0L
@@ -113,15 +114,28 @@ class LauncherApp : Application() {
                 if (InstrumentTitlePrefs.isEnabled(this@LauncherApp)) {
                     val title = npRepo.state.value.title
                     val now = System.currentTimeMillis()
-                    val changed = title.isNotBlank() && title != lastPushed
-                    val due = title.isNotBlank() && now - lastPushAt > 20_000
-                    if (changed || due) {
-                        instrument.pushText(title)
+                    if (title.isNotBlank() && title != lastPushed) {
                         lastPushed = title
                         lastPushAt = now
+                        InstrumentTitlePusher.pushBurst(
+                            this@LauncherApp,
+                            title,
+                            reason = "看门狗换歌"
+                        )
+                    } else if (title.isNotBlank() && now - lastPushAt >= 15_000) {
+                        lastPushAt = now
+                        InstrumentTitlePusher.pushOnce(
+                            this@LauncherApp,
+                            title,
+                            reason = "看门狗补推"
+                        )
                     }
+                } else {
+                    // 开关关掉：停止推送；下次打开后第一轮会重新推当前歌名
+                    lastPushed = ""
+                    lastPushAt = 0L
                 }
-                delay(5_000)
+                delay(2_000)
             }
         }
     }

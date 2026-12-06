@@ -15,7 +15,7 @@
 | 功能 | 说明 |
 |---|---|
 | 桌面主界面 | 时钟/日期、车辆卡片、应用抽屉、底部 Dock，可设为默认桌面 |
-| 全局顶栏/底栏 | 在高德地图等第三方应用上方覆盖原车系统栏，实测有效（top 1920×69，bottom 1920×144，`policy_control=immersive.full=*`） |
+| 全局顶栏/底栏 | 用无障碍悬浮窗（type 2032）盖在原车系统栏之上，原车系统栏不隐藏，应用正常让位 |
 | 电池健康 | 走千古式电池探针：SOH 99%、压差 5mV、均温 22.0℃、电芯 3274/3268mV、小电瓶 13.8V、SOC 63% |
 | 车内温度 | `BYDAutoDeviceManager.getInt(1000, 0x3d800030)` → 23℃，顶栏显示「内 23°C 外 21°C」 |
 | 行车记录仪状态 | 改读 `getDrivingRecorderSwitchState()` / `sys.byd.cdr_recording`，录制中图标正常 |
@@ -151,10 +151,16 @@ BYD 把车辆控制做成了系统 framework 里的隐藏类（`android.hardware
 
 ### 2. 全局顶栏 / 底栏
 
-`OverlayBarsService` 起两个 `TYPE_APPLICATION_OVERLAY` 窗口贴在屏幕上下沿，700ms 轮询前台包名决定显示与否：
+`OverlayBarsService` 700ms 轮询前台包名决定显示，隐藏名单：`com.han.launcher`、`com.byd.qiangu.launcher`、`com.android.launcher3`、`com.android.systemui`。
 
-- 隐藏名单：`com.han.launcher`、`com.byd.qiangu.launcher`、`com.android.launcher3`、`com.android.systemui`
-- 显示时用 `settings put global policy_control immersive.full=*` 把原车系统栏压掉，移除时恢复
+**窗口类型是关键**：先用 `TYPE_ACCESSIBILITY_OVERLAY`（2032），由无障碍服务 `LauncherAccessibilityService.addOverlayWindow()` 挂载 —— 这是从千古桌面 APK 里反出来的做法（它的 dex 里在 `ViewManager.addView` 前有 `const/16 #int 2032`）。这种窗口层级在系统栏之上，所以：
+
+- **不需要**隐藏原车系统栏，应用照旧按系统栏留边，不会被我们的栏盖住；
+- 只有无障碍服务没连上时才退化成 `TYPE_APPLICATION_OVERLAY` + `policy_control immersive.full=*`（老方案，会把应用内容顶到全屏然后被盖）。
+
+尺寸和原车像素对齐：顶栏 32dp（48px）、底栏 60dp（90px）。顶栏只圆上面两角、底栏只圆下面两角，圆角缺口用纯黑填充。
+
+> 历史坑：`TYPE_APPLICATION_OVERLAY` 的层级低于 SystemUI 的状态栏/导航栏，所以老方案只能先把系统栏藏掉，代价是应用重排成全屏、顶部被压掉一条。别改回去。
 
 ### 3. 车辆数据来源
 
@@ -212,6 +218,15 @@ status=2 cross=0
 4. **发动机转速** — `getEngineState()` 改用 `getDeclaredMethod` 并打印失败原因，等发动机真正启动时抓 buffer；目前判断非 BYD 签名应用基本拿不到。
 5. **补测** — 正在运行/结束运行、软件键关闭、行程页、通知面板、调试 HUD、自动化非 BOOT 触发。
 6. **仪表投文字** — 通道已验证：`BYDAutoInstrumentDevice.sendMusicSource()` + `sendMusicState(MUSIC_PLAY)` + `sendMusicName(String)`，实车能显示「红灯 32s」和歌名。注意 `AudioManager` / `BYDAutoMultimediaDevice` 的 `setPlayMediaInfo` 写的是系统媒体信息，仪表不认。
+
+### 「结束运行」真正的强停做不了
+
+`killBackgroundProcesses` 只能杀后台进程，任务栈还在（图标消失但任务没消失）。想和原车最近任务一样真关掉，需要 `ActivityManager.forceStopPackage`：
+
+- 它要求 `FORCE_STOP_PACKAGES` 权限，车机 `pm grant` 直接拒绝（`not a changeable permission type`）；
+- **迪友桌面**能用，是因为它有 BYD 测试证书；**千古桌面**能用，是因为它直接跑 `am force-stop <pkg>`（拆包见 dex 字符串），说明它拿到了 shell/root。
+
+可选替代：用无障碍打开最近任务点「清除全部」（只能一次清所有）。
 
 ---
 

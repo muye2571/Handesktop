@@ -64,6 +64,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.han.launcher.data.AppEntry
 import com.han.launcher.data.AppRepository
 import com.han.launcher.data.ClimateDataSource
+import com.han.launcher.data.InstrumentTitlePusher
 import com.han.launcher.data.NotificationCenter
 import com.han.launcher.data.NowPlayingRepository
 import com.han.launcher.data.PanelBus
@@ -95,7 +96,9 @@ import com.han.launcher.ui.theme.TextSecondary
 import com.han.launcher.ui.theme.Warning
 import com.han.launcher.service.LauncherAccessibilityService
 import com.han.launcher.service.MediaListenerService
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -144,6 +147,16 @@ fun HomeScreen(
 
     LaunchedEffect(nowPlayingRepo) {
         nowPlayingRepo.start()
+    }
+
+    // 媒体卡歌名一变，立刻推一次仪表（开关：设置 → 功能 → 投歌名到仪表）。
+    // 看门狗还会再连推 3 次兜底，这里负责「看到变化就马上打上去」。
+    LaunchedEffect(nowPlaying.title) {
+        val title = nowPlaying.title
+        if (title.isBlank()) return@LaunchedEffect
+        withContext(Dispatchers.Default) {
+            InstrumentTitlePusher.pushOnce(context, title, reason = "媒体卡即时")
+        }
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
