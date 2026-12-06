@@ -1,0 +1,12 @@
+# 统一按 LF 存储，Windows 上不再出现整文件“被修改”
+* text=auto eol=lf
+
+# Windows 批处理保持 CRLF
+*.bat text eol=crlf
+
+# 二进制
+*.jar  binary
+*.so   binary
+*.png  binary
+*.jpg  binary
+*.webp binary

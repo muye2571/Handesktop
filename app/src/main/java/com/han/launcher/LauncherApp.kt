@@ -1,0 +1,75 @@
+package com.han.launcher
+
+import android.app.Application
+import android.content.BroadcastReceiver
+import com.han.launcher.data.AmapTrafficLightBus
+import com.han.launcher.data.BydClimateDataSource
+import com.han.launcher.data.BydVehicleDataSource
+import com.han.launcher.data.ClimateDataSource
+import com.han.launcher.data.ClusterTrafficLightBridge
+import com.han.launcher.data.HiddenApi
+import com.han.launcher.data.LightSdkManager
+import com.han.launcher.data.MockClimateDataSource
+import com.han.launcher.data.NativeLightPrefs
+import com.han.launcher.data.UiPrefs
+import com.han.launcher.data.MockVehicleDataSource
+import com.han.launcher.data.SystemStatusRepository
+import com.han.launcher.data.VehicleDataSource
+import com.han.launcher.data.automation.AutomationEngine
+import com.han.launcher.data.automation.AutomationLog
+import com.han.launcher.data.automation.AutomationStore
+
+class LauncherApp : Application() {
+
+    /**
+     * 车辆数据源：车机上有 BYD 胎压/行程接口就用真数据，
+     * 在电脑上预览/模拟器上自动退回 mock。
+     */
+    val vehicleSource: VehicleDataSource by lazy {
+        val mock = MockVehicleDataSource()
+        val byd = BydVehicleDataSource(this, mock.state.value)
+        if (byd.available) byd else mock
+    }
+
+    /**
+     * 空调数据源：同上。
+     */
+    val climateSource: ClimateDataSource by lazy {
+        val byd = BydClimateDataSource(this)
+        if (byd.available) byd else MockClimateDataSource()
+    }
+
+    /** 顶栏状态：蓝牙 / WiFi / 信号 / 车内温度 / PM2.5 */
+    val systemStatus: SystemStatusRepository by lazy { SystemStatusRepository(this) }
+
+    /** 自动化规则引擎（设置 → 自动化） */
+    val automationEngine: AutomationEngine by lazy {
+        AutomationEngine(this, vehicleSource, climateSource, systemStatus)
+    }
+
+    private var trafficLightReceiver: BroadcastReceiver? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        // 顶栏 5G 判断需要 ServiceState.getNrState()（隐藏 API）
+        HiddenApi.unseal()
+        UiPrefs.init(this)
+        vehicleSource.start()
+        climateSource.start()
+        systemStatus.start()
+
+        // 高德车机版红绿灯广播 + 可选的仪表推送
+        trafficLightReceiver = AmapTrafficLightBus.register(this)
+        ClusterTrafficLightBridge(this).start()
+
+        // WHEN → THEN 自动化规则
+        AutomationStore.init(this)
+        AutomationLog.init(this)
+        automationEngine.start()
+
+        // 原生红绿灯 SDK（liblight.so），不依赖高德广播
+        if (NativeLightPrefs.isEnabled(this)) {
+            LightSdkManager.start(this)
+        }
+    }
+}

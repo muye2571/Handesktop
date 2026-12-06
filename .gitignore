@@ -1,0 +1,32 @@
+# ---------- Gradle ----------
+.gradle/
+build/
+app/build/
+!gradle/wrapper/gradle-wrapper.jar
+
+# ---------- IDE / 本地环境 ----------
+.idea/
+*.iml
+.vscode/
+.kotlin/
+local.properties
+captures/
+
+# ---------- NDK / 原生构建 ----------
+.externalNativeBuild/
+.cxx/
+
+# ---------- 日志与临时产物 ----------
+logs/
+*.log
+*.hprof
+*.apk
+*.aab
+
+# ---------- 第三方二进制 / 逆向产物（不入库，见 README） ----------
+app/src/main/jniLibs/
+
+# ---------- 系统文件 ----------
+.DS_Store
+Thumbs.db
+desktop.ini

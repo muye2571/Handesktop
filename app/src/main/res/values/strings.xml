@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">汉桌面</string>
+    <string name="accessibility_description">用于检测前台窗口变化，辅助悬浮桌面在按 Home 键时恢复显示。</string>
+</resources>
