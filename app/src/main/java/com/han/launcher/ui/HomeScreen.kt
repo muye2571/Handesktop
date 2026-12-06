@@ -218,22 +218,20 @@ fun HomeScreen(
         }
 
         if (showApps) {
-            // 全屏软件管家：直接铺满桌面背景，顶栏底栏之外不留缝
+            // 软件管家铺满「顶栏和底栏之间」的区域：顶栏底栏保持常驻，不被盖住
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    .padding(
+                        top = TOP_BAR_HEIGHT_DP.dp,
+                        bottom = BOTTOM_BAR_TOTAL_DP.dp
+                    )
                     .background(Brush.verticalGradient(listOf(BgTop, BgBottom)))
                     // 吃掉空白点击，防止透传到后面的桌面
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null
                     ) { }
-                    .padding(
-                        start = 28.dp,
-                        end = 28.dp,
-                        top = (TOP_BAR_HEIGHT_DP + 8).dp,
-                        bottom = (BOTTOM_BAR_TOTAL_DP + 8).dp
-                    )
             ) {
                 TaskPanel(
                     apps = apps,
@@ -249,8 +247,17 @@ fun HomeScreen(
             }
         }
         if (showSettings) {
-            // 放在同一个 Box 里，保证盖在桌面之上且能正常接管点击
-            SettingsDialog(apps = apps, onDismiss = { showSettings = false })
+            // 设置页也只在「顶栏和底栏之间」显示，顶栏底栏常驻
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(
+                        top = TOP_BAR_HEIGHT_DP.dp,
+                        bottom = BOTTOM_BAR_TOTAL_DP.dp
+                    )
+            ) {
+                SettingsDialog(apps = apps, onDismiss = { showSettings = false })
+            }
         }
     }
 
