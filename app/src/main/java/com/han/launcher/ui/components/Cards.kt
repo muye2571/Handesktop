@@ -126,9 +126,9 @@ fun TaskBar(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            // 底栏贴屏幕底部，只留左右和上边距
-            .padding(start = 60.dp, end = 60.dp, top = 12.dp)
-            .height(72.dp)
+            // 底栏贴屏幕底部，只留左右和上边距；高度对齐原车底栏（约 52dp）
+            .padding(start = 60.dp, end = 60.dp, top = 6.dp)
+            .height(52.dp)
             .clip(shape)
     ) {
         // 深色半透明玻璃，不依赖壁纸

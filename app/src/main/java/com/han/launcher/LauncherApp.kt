@@ -3,9 +3,11 @@ package com.han.launcher
 import android.app.Application
 import android.content.BroadcastReceiver
 import com.han.launcher.data.AmapTrafficLightBus
+import com.han.launcher.data.AutoLaunchRunner
 import com.han.launcher.data.BydClimateDataSource
 import com.han.launcher.data.BydVehicleDataSource
 import com.han.launcher.data.ClimateDataSource
+import com.han.launcher.data.ClusterLightDisplay
 import com.han.launcher.data.ClusterTrafficLightBridge
 import com.han.launcher.data.HiddenApi
 import com.han.launcher.data.LightSdkManager
@@ -71,5 +73,11 @@ class LauncherApp : Application() {
         if (NativeLightPrefs.isEnabled(this)) {
             LightSdkManager.start(this)
         }
+
+        // 红绿灯 → 仪表「媒体信息」位（setPlayMediaInfo）
+        ClusterLightDisplay.init(this)
+
+        // 桌面启动后自动打开指定应用（如 QQ 音乐），再定时回桌面
+        AutoLaunchRunner.schedule(this)
     }
 }

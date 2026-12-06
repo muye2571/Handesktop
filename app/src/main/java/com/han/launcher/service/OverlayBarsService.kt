@@ -45,6 +45,8 @@ import com.han.launcher.R
 import com.han.launcher.data.GlobalBarsPrefs
 import com.han.launcher.data.NowPlayingRepository
 import com.han.launcher.data.PanelBus
+import com.han.launcher.ui.BOTTOM_BAR_TOTAL_DP
+import com.han.launcher.ui.TOP_BAR_HEIGHT_DP
 import com.han.launcher.ui.TopBar
 import com.han.launcher.ui.components.TaskBar
 import com.han.launcher.ui.theme.HanTheme
@@ -242,7 +244,7 @@ class OverlayBarsService : Service() {
     private fun topParams(): WindowManager.LayoutParams =
         WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
-            dp(TOP_HEIGHT_DP),
+            dp(TOP_BAR_HEIGHT_DP),
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             BASE_FLAGS,
             PixelFormat.TRANSLUCENT
@@ -254,7 +256,7 @@ class OverlayBarsService : Service() {
     private fun bottomParams(): WindowManager.LayoutParams =
         WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
-            dp(BOTTOM_HEIGHT_DP),
+            dp(BOTTOM_BAR_TOTAL_DP),
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             BASE_FLAGS,
             PixelFormat.TRANSLUCENT
@@ -306,8 +308,6 @@ class OverlayBarsService : Service() {
         private const val TAG = "HanOverlayBars"
         private const val CHANNEL_ID = "overlay_bars"
         private const val NOTIFICATION_ID = 1002
-        private const val TOP_HEIGHT_DP = 46
-        private const val BOTTOM_HEIGHT_DP = 96
 
         private const val BASE_FLAGS =
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or

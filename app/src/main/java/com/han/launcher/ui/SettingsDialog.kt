@@ -9,11 +9,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -39,16 +41,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.han.launcher.data.AmapTrafficLightBus
 import com.han.launcher.data.AppEntry
+import com.han.launcher.data.AutoLaunchConfig
+import com.han.launcher.data.AutoLaunchPrefs
+import com.han.launcher.data.AutoLaunchRunner
 import com.han.launcher.data.AutoserviceBatteryProbe
 import com.han.launcher.data.BydInstrumentDevice
 import com.han.launcher.data.BydMultimediaDevice
@@ -66,6 +73,8 @@ import com.han.launcher.service.DebugHudService
 import com.han.launcher.service.OverlayBarsService
 import com.han.launcher.service.OverlayDesktopService
 import com.han.launcher.ui.theme.Accent
+import com.han.launcher.ui.theme.BgBottom
+import com.han.launcher.ui.theme.BgTop
 import com.han.launcher.ui.theme.CardBg
 import com.han.launcher.ui.theme.TextPrimary
 import com.han.launcher.ui.theme.TextSecondary
@@ -110,6 +119,8 @@ fun SettingsDialog(apps: List<AppEntry>, onDismiss: () -> Unit) {
     }
     var amapCluster by remember { mutableStateOf(DebugPrefs.amapClusterEnabled(context)) }
     var clockRight by remember { mutableStateOf(UiPrefs.clockRight.value) }
+    var autoLaunch by remember { mutableStateOf(AutoLaunchPrefs.load(context)) }
+    var showAutoAppPicker by remember { mutableStateOf(false) }
     val trafficLight by AmapTrafficLightBus.state.collectAsState()
     val scope = rememberCoroutineScope()
     // 每秒重算一次诊断摘要（这些值在普通对象里，不是 Compose State）
@@ -120,19 +131,18 @@ fun SettingsDialog(apps: List<AppEntry>, onDismiss: () -> Unit) {
         }
     }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+    // 全屏设置页：直接铺在桌面上，和桌面共用同一套背景，不再是悬浮卡片
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Brush.verticalGradient(listOf(BgTop, BgBottom)))
+            // 吃掉空白区域的点击，避免透传到下面的桌面
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null
+            ) { }
+            .padding(start = 48.dp, end = 48.dp, top = 14.dp, bottom = 14.dp)
     ) {
-        Column(
-            modifier = Modifier
-                .width(760.dp)
-                .clip(RoundedCornerShape(24.dp))
-                // 面板用深色不透明底，避免透出壁纸看不清
-                .background(Color(0xE8101820))
-                .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(24.dp))
-                .padding(28.dp)
-        ) {
             // ---------- 标题 ----------
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(
@@ -170,7 +180,8 @@ fun SettingsDialog(apps: List<AppEntry>, onDismiss: () -> Unit) {
 
             Column(
                 modifier = Modifier
-                    .height(480.dp)
+                    .weight(1f)
+                    .fillMaxWidth()
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -328,6 +339,92 @@ fun SettingsDialog(apps: List<AppEntry>, onDismiss: () -> Unit) {
                             refresh.intValue++
                         }
                     )
+                }
+
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color.White.copy(alpha = 0.05f))
+                        .padding(horizontal = 16.dp, vertical = 10.dp)
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("启动后自动打开应用", fontSize = 14.sp, color = TextPrimary)
+                        Text(
+                            "参考千古桌面：桌面启动 ${autoLaunch.openDelaySec} 秒后打开" +
+                                AutoLaunchRunner.label(context, autoLaunch.packageName) +
+                                (if (autoLaunch.backHome) "，${autoLaunch.backHomeSec} 秒后回桌面" else "，不回桌面"),
+                            fontSize = 10.sp,
+                            color = TextSecondary
+                        )
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Switch(
+                        checked = autoLaunch.enabled,
+                        onCheckedChange = { on ->
+                            val next = autoLaunch.copy(enabled = on)
+                            autoLaunch = next
+                            AutoLaunchPrefs.save(context, next)
+                            if (on) AutoLaunchRunner.schedule(context) else AutoLaunchRunner.cancel()
+                            refresh.intValue++
+                        }
+                    )
+                }
+
+                if (autoLaunch.enabled) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 16.dp, end = 16.dp, top = 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                "目标应用：" + AutoLaunchRunner.label(context, autoLaunch.packageName),
+                                fontSize = 12.sp,
+                                color = if (AutoLaunchRunner.isInstalled(context, autoLaunch.packageName))
+                                    TextPrimary else Warning,
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButtonSmall("更换") { showAutoAppPicker = true }
+                        }
+                        DelayStepper(
+                            label = "多少秒后打开",
+                            value = autoLaunch.openDelaySec,
+                            range = AutoLaunchConfig.MIN_OPEN_DELAY..AutoLaunchConfig.MAX_OPEN_DELAY,
+                            step = 5
+                        ) { v ->
+                            val next = autoLaunch.copy(openDelaySec = v)
+                            autoLaunch = next
+                            AutoLaunchPrefs.save(context, next)
+                        }
+                        DelayStepper(
+                            label = "多少秒后回桌面",
+                            value = autoLaunch.backHomeSec,
+                            range = AutoLaunchConfig.MIN_HOME_DELAY..AutoLaunchConfig.MAX_HOME_DELAY,
+                            step = 1
+                        ) { v ->
+                            val next = autoLaunch.copy(backHomeSec = v)
+                            autoLaunch = next
+                            AutoLaunchPrefs.save(context, next)
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Switch(
+                                checked = autoLaunch.backHome,
+                                onCheckedChange = { on ->
+                                    val next = autoLaunch.copy(backHome = on)
+                                    autoLaunch = next
+                                    AutoLaunchPrefs.save(context, next)
+                                }
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text("打开后自动回桌面", fontSize = 12.sp, color = TextPrimary)
+                            Spacer(Modifier.weight(1f))
+                            TextButtonSmall("立即试一次") { AutoLaunchRunner.runNow(context) }
+                        }
+                    }
                 }
 
                 Spacer(Modifier.height(8.dp))
@@ -657,8 +754,20 @@ fun SettingsDialog(apps: List<AppEntry>, onDismiss: () -> Unit) {
                     color = TextSecondary,
                     modifier = Modifier.padding(top = 4.dp)
                 )
-            }
         }
+    }
+
+    if (showAutoAppPicker) {
+        AppPickerDialog(
+            apps = apps,
+            onPick = { pkg ->
+                val next = autoLaunch.copy(packageName = pkg)
+                autoLaunch = next
+                AutoLaunchPrefs.save(context, next)
+                showAutoAppPicker = false
+            },
+            onDismiss = { showAutoAppPicker = false }
+        )
     }
 
     if (showAutomation) {
@@ -675,6 +784,43 @@ private fun sendFakeTrafficLight(context: Context, status: Int, seconds: Int) {
     }
     context.sendBroadcast(intent)
     Toast.makeText(context, "已发送模拟红绿灯广播", Toast.LENGTH_SHORT).show()
+}
+
+/** 秒数加减行：- 数值 + ，用于自动启动的两个延时 */
+@Composable
+private fun DelayStepper(
+    label: String,
+    value: Int,
+    range: IntRange,
+    step: Int,
+    onChange: (Int) -> Unit
+) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+        Text(label, fontSize = 12.sp, color = TextPrimary, modifier = Modifier.weight(1f))
+        StepButton("−") { onChange((value - step).coerceIn(range)) }
+        Text(
+            "${value}s",
+            fontSize = 13.sp,
+            color = TextPrimary,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.width(54.dp)
+        )
+        StepButton("+") { onChange((value + step).coerceIn(range)) }
+    }
+}
+
+@Composable
+private fun StepButton(text: String, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(30.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(Color.White.copy(alpha = 0.08f))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(text, fontSize = 15.sp, color = TextPrimary)
+    }
 }
 
 @Composable

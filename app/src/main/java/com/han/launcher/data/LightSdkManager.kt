@@ -65,12 +65,11 @@ object LightSdkManager {
     private var handlerThread: HandlerThread? = null
     private var locationManager: LocationManager? = null
     private var listener: LocationListener? = null
-    private var instrument: BydInstrumentDevice? = null
-    private var lastPushedText = ""
-    private var lastPushAt = 0L
     private var lastLocLogAt = 0L
     private var lastStatusLogAt = 0L
     private var lastRetryAt = 0L
+    private var lastPushedText = ""
+    private var lastPushAt = 0L
 
     private val executor = Executors.newSingleThreadExecutor { r ->
         Thread(r, "light-sdk-init")
@@ -84,7 +83,6 @@ object LightSdkManager {
         started = true
         val app = context.applicationContext ?: context
         appContext = app
-        instrument = BydInstrumentDevice(app)
         executor.execute { initSdk(app) }
         startTicker()
     }
@@ -317,7 +315,7 @@ object LightSdkManager {
         val text = "${st.color} ${st.seconds}s"
         val now = System.currentTimeMillis()
         if (text == lastPushedText && now - lastPushAt < 900) return
-        val ok = instrument?.sendTestPlaying(text) == true
+        val ok = ClusterLightDisplay.get()?.show(text) == true
         if (ok) {
             lastPushedText = text
             lastPushAt = now
@@ -328,10 +326,7 @@ object LightSdkManager {
     private fun clearCluster() {
         if (lastPushedText.isEmpty()) return
         lastPushedText = ""
-        runCatching {
-            instrument?.sendMusicName("")
-            instrument?.stopMusic()
-        }
+        ClusterLightDisplay.get()?.clear()
         Log.d(TAG, "清空仪表红绿灯")
     }
 

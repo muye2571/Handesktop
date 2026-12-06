@@ -140,8 +140,16 @@ class BydVehicleDataSource(
         }.onFailure { Log.e(TAG, "注册监听失败，继续轮询", it) }
 
         job = scope.launch {
+            // 刚启动时车机服务还没就绪，油量/续航这类 getter 前几轮常返回 null。
+            // 先快速补几轮（0.6 秒），让界面立刻有数，再转常规频率。
+            var warmup = 0
             while (isActive) {
                 refresh()
+                if (warmup < 8) {
+                    warmup++
+                    delay(600)
+                    continue
+                }
                 // 监听有数据时降低轮询频率；完全没回调就保持 3 秒
                 val live = System.currentTimeMillis() -
                     maxOf(statAt, speedAt, tyreAt, listenerAt) < 30_000
@@ -219,9 +227,9 @@ class BydVehicleDataSource(
             lastEngineStateHex = stateHex
             Log.d(TAG, "engineState(${engineState?.size}) $stateHex")
         }
-        val evRange = if (statFresh) lEvRange else device.evRangeKm()
-        val fuelRange = if (statFresh) lFuelRange else device.fuelRangeKm()
-        val fuelPercent = if (statFresh) lFuelPercent else device.fuelPercent()
+        val evRange = if (statFresh) (lEvRange ?: device.evRangeKm()) else device.evRangeKm()
+        val fuelRange = if (statFresh) (lFuelRange ?: device.fuelRangeKm()) else device.fuelRangeKm()
+        val fuelPercent = if (statFresh) (lFuelPercent ?: device.fuelPercent()) else device.fuelPercent()
         // 优先用 getGearboxCode 的字符串（车况助手同款），失败再退回数字映射
         val gear = normalizeGear(device.gearCodeText()) ?: device.gearCode()?.let { code ->
             when (code) {

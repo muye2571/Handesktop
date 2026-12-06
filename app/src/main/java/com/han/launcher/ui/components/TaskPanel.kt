@@ -247,13 +247,8 @@ fun TaskPanel(
     }
 
     Row(
+        // 全屏面板：不再做圆角悬浮卡片，直接铺在桌面背景上
         modifier = modifier
-            .shadow(elevation = 18.dp, shape = shape, clip = false)
-            .clip(shape)
-            // 面板要够不透明，否则底下桌面透上来看不清
-            .background(Color(0xE8101820))
-            .border(1.dp, Color.White.copy(alpha = 0.08f), shape)
-            .padding(horizontal = 22.dp, vertical = 18.dp)
     ) {
         // ---------- 左列 ----------
         Column(modifier = Modifier.width(340.dp).fillMaxHeight()) {

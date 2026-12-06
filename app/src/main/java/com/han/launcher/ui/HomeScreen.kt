@@ -10,6 +10,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -83,9 +84,11 @@ import com.han.launcher.ui.components.TaskPanel
 import com.han.launcher.ui.components.TireMiniCard
 import com.han.launcher.ui.components.launchSystemSettings
 import com.han.launcher.ui.theme.Accent
+import com.han.launcher.ui.theme.AccentBlue
 import com.han.launcher.ui.theme.BgBottom
 import com.han.launcher.ui.theme.BgTop
 import com.han.launcher.ui.theme.CardBg
+import com.han.launcher.ui.theme.Danger
 import com.han.launcher.ui.theme.Success
 import com.han.launcher.ui.theme.TextPrimary
 import com.han.launcher.ui.theme.TextSecondary
@@ -213,12 +216,22 @@ fun HomeScreen(
         }
 
         if (showApps) {
-            // 顶栏 46dp + 间距、底栏 100dp 之外尽量铺满，左右只留 12dp
+            // 全屏软件管家：直接铺满桌面背景，顶栏底栏之外不留缝
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.65f))
-                    .padding(start = 12.dp, end = 12.dp, top = 54.dp, bottom = 100.dp)
+                    .background(Brush.verticalGradient(listOf(BgTop, BgBottom)))
+                    // 吃掉空白点击，防止透传到后面的桌面
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) { }
+                    .padding(
+                        start = 28.dp,
+                        end = 28.dp,
+                        top = (TOP_BAR_HEIGHT_DP + 8).dp,
+                        bottom = (BOTTOM_BAR_TOTAL_DP + 8).dp
+                    )
             ) {
                 TaskPanel(
                     apps = apps,
@@ -301,7 +314,7 @@ fun TopBar(vehicle: VehicleState, status: SystemStatus) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(46.dp)
+            .height(TOP_BAR_HEIGHT_DP.dp)
             .clip(shape)
     ) {
         // 与底部工具条、挂件卡片统一的深色半透明玻璃
@@ -341,18 +354,12 @@ fun TopBar(vehicle: VehicleState, status: SystemStatus) {
                 Text(time, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = TextPrimary)
 
                 val infoColor = TextPrimary.copy(alpha = 0.90f)
-                val tempText = buildString {
-                    append("温度")
-                    status.inCarTempC?.let { append(" 内 ${it}°C") }
-                    status.outCarTempC?.let { append(" 外 ${it}°C") }
-                    if (status.inCarTempC == null && status.outCarTempC == null) append(" --")
-                }
 
                 Spacer(Modifier.width(16.dp))
-                Text(
-                    text = tempText,
-                    fontSize = 12.sp,
-                    color = infoColor
+                TempBadge(
+                    inCar = status.inCarTempC,
+                    outCar = status.outCarTempC,
+                    valueColor = infoColor
                 )
 
                 Spacer(Modifier.width(14.dp))
@@ -428,6 +435,48 @@ fun TopBar(vehicle: VehicleState, status: SystemStatus) {
         }
     }
 }
+
+/**
+ * 顶栏温度：温度计图标 + 车内/车外温度。
+ * 图标颜色按车内温度动态变化：舒适(绿) / 偏高(红) / 偏低(蓝)。
+ */
+@Composable
+private fun TempBadge(inCar: Int?, outCar: Int?, valueColor: Color) {
+    val tint = when {
+        inCar == null -> TextSecondary.copy(alpha = 0.55f)
+        inCar >= ComfortHighC -> Danger
+        inCar <= ComfortLowC -> AccentBlue
+        else -> Success
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(
+            imageVector = Icons.Default.Thermostat,
+            contentDescription = "车内温度",
+            tint = tint,
+            modifier = Modifier.size(13.dp)
+        )
+        Spacer(Modifier.width(3.dp))
+        Text(
+            text = buildString {
+                append(inCar?.let { "内${it}°" } ?: "内--")
+                append(" ")
+                append(outCar?.let { "外${it}°" } ?: "外--")
+            },
+            fontSize = 11.sp,
+            color = valueColor
+        )
+    }
+}
+
+/** 车内温度舒适区间：低于则偏冷（蓝），高于则偏热（红） */
+private const val ComfortLowC = 17
+private const val ComfortHighC = 28
+
+/** 顶栏高度：和原车系统栏对齐（约 36dp / 54px），全局悬浮顶栏也用这个值 */
+const val TOP_BAR_HEIGHT_DP = 36
+
+/** 底栏（含上边距）总高度，全局悬浮底栏用这个值 */
+const val BOTTOM_BAR_TOTAL_DP = 58
 
 /** 顶栏消息铃铛：有活跃通知显示红点，点击拉下通知列表 */
 @Composable
@@ -545,15 +594,14 @@ private fun StatusImage(
     )
 }
 
-/** 信号格：5G 时在信号上方显示「5G」，和原车状态栏一致 */
+/** 信号格：4G/5G 字样贴在信号条左上方，尺寸比原车略小 */
 @Composable
 private fun SignalGlyph(active: Boolean, net: String) {
-    // 盒子压缩到 20dp：文字紧贴信号条顶部，整体只上移 2dp，
-    // 信号条底边和其他图标对齐，5G 不再离信号条很远。
+    // 盒子 20dp：文字紧贴信号条顶部，信号条底边和其他图标对齐
     Box(
         modifier = Modifier
             .width(22.dp)
-            .height(20.dp)
+            .height(18.dp)
             .offset(y = (-2).dp)
     ) {
         Image(
@@ -568,16 +616,16 @@ private fun SignalGlyph(active: Boolean, net: String) {
         )
         if (net == "5G" || net == "4G") {
             // 原车 5G PNG 透明边太多，缩小后几乎看不见，直接用文字。
-            // bottom 对齐盒子底部再上移 14dp，文字底边正好压在信号条顶部。
+            // 压小到 6sp 并往下、往左挪，贴着信号条第一根柱子
             Text(
                 text = net,
-                fontSize = 7.sp,
-                lineHeight = 7.sp,
+                fontSize = 6.sp,
+                lineHeight = 6.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = TextPrimary.copy(alpha = 0.92f),
                 modifier = Modifier
                     .align(Alignment.BottomStart)
-                    .offset(x = (-2).dp, y = (-14).dp)
+                    .offset(x = (-3).dp, y = (-11).dp)
             )
         }
     }
