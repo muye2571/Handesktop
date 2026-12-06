@@ -312,8 +312,8 @@ fun TopBar(vehicle: VehicleState, status: SystemStatus) {
     val context = LocalContext.current
     val notificationCount by NotificationCenter.count.collectAsState()
     val notifConnected by NotificationCenter.connected.collectAsState()
-    // 四个角都做圆角：底栏铺满宽度后，上下角都要收边才不突兀
-    val shape = RoundedCornerShape(14.dp)
+    // 顶栏只圆上面两个角（贴着屏幕顶部），底栏只圆下面两个角
+    val shape = RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp)
     val now by produceState(initialValue = Date()) {
         while (true) {
             value = Date()
@@ -322,130 +322,139 @@ fun TopBar(vehicle: VehicleState, status: SystemStatus) {
     }
     val time = remember(now) { SimpleDateFormat("HH:mm", Locale.CHINA).format(now) }
 
+    // 外层只负责尺寸和位置，不裁剪：先铺满纯黑，圆角缺口就是黑色
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .height(TOP_BAR_HEIGHT_DP.dp)
-            .clip(shape)
     ) {
-        // 与底部工具条、挂件卡片统一的深色半透明玻璃
-        Box(Modifier.fillMaxSize().background(CardBg))
+        Box(Modifier.fillMaxSize().background(Color.Black))
 
-        // 底部细线
+        // 内层裁剪出圆角，画原来的半透明玻璃背景和内容
         Box(
             modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .height(1.dp)
-                .background(Color.White.copy(alpha = 0.12f))
-        )
+                .fillMaxSize()
+                .clip(shape)
+        ) {
+            // 与底部工具条、挂件卡片统一的深色半透明玻璃
+            Box(Modifier.fillMaxSize().background(CardBg))
 
-        Box(modifier = Modifier.fillMaxSize().padding(horizontal = 40.dp)) {
+            // 底部细线
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(Color.White.copy(alpha = 0.12f))
+            )
 
-            // 左：汉桌面 · 时间 · 车内温度 · 车内/车外 PM2.5
-            Row(
-                modifier = Modifier.align(Alignment.CenterStart),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(22.dp)
-                        .clip(RoundedCornerShape(7.dp))
-                        .background(Accent.copy(alpha = 0.18f)),
-                    contentAlignment = Alignment.Center
+            Box(modifier = Modifier.fillMaxSize().padding(horizontal = 40.dp)) {
+
+                // 左：汉桌面 · 时间 · 车内温度 · 车内/车外 PM2.5
+                Row(
+                    modifier = Modifier.align(Alignment.CenterStart),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
+                    Box(
+                        modifier = Modifier
+                            .size(22.dp)
+                            .clip(RoundedCornerShape(7.dp))
+                            .background(Accent.copy(alpha = 0.18f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "汉",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = Accent
+                        )
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Text(time, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = TextPrimary)
+
+                    val infoColor = TextPrimary.copy(alpha = 0.90f)
+
+                    Spacer(Modifier.width(16.dp))
+                    TempBadge(
+                        inCar = status.inCarTempC,
+                        outCar = status.outCarTempC,
+                        valueColor = infoColor
+                    )
+
+                    Spacer(Modifier.width(14.dp))
+                    Image(
+                        painter = painterResource(R.drawable.ic_status_pm25),
+                        contentDescription = "PM2.5",
+                        colorFilter = ColorFilter.tint(infoColor),
+                        modifier = Modifier.height(10.dp)
+                    )
+                    Spacer(Modifier.width(4.dp))
                     Text(
-                        text = "汉",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = Accent
+                        text = "内${status.pmInside?.toString() ?: "--"} 外${status.pmOutside?.toString() ?: "--"}",
+                        fontSize = 12.sp,
+                        color = infoColor
                     )
                 }
-                Spacer(Modifier.width(10.dp))
-                Text(time, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = TextPrimary)
 
-                val infoColor = TextPrimary.copy(alpha = 0.90f)
-
-                Spacer(Modifier.width(16.dp))
-                TempBadge(
-                    inCar = status.inCarTempC,
-                    outCar = status.outCarTempC,
-                    valueColor = infoColor
-                )
-
-                Spacer(Modifier.width(14.dp))
-                Image(
-                    painter = painterResource(R.drawable.ic_status_pm25),
-                    contentDescription = "PM2.5",
-                    colorFilter = ColorFilter.tint(infoColor),
-                    modifier = Modifier.height(10.dp)
-                )
-                Spacer(Modifier.width(4.dp))
-                Text(
-                    text = "内${status.pmInside?.toString() ?: "--"} 外${status.pmOutside?.toString() ?: "--"}",
-                    fontSize = 12.sp,
-                    color = infoColor
-                )
-            }
-
-            // 中：本次行程
-            Row(
-                modifier = Modifier.align(Alignment.Center),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "本次行程  %02d:%02d  ·  %.1f km".format(
-                        vehicle.tripMinutes / 60,
-                        vehicle.tripMinutes % 60,
-                        vehicle.tripDistanceKm
-                    ),
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable { openTripInfo(context) }
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = TextPrimary
-                )
-            }
-
-            // 右：蓝牙 / WiFi / 信号 + 5G / 行车记录 / 海拔 / 坡度 + 车辆数据连接状态
-            Row(
-                modifier = Modifier.align(Alignment.CenterEnd),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                // WiFi 在前、蓝牙在后；WiFi 只有真正连上才显示
-                if (status.wifiOn) {
-                    StatusImage(R.drawable.ic_status_wifi, "WiFi", true)
+                // 中：本次行程
+                Row(
+                    modifier = Modifier.align(Alignment.Center),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "本次行程  %02d:%02d  ·  %.1f km".format(
+                            vehicle.tripMinutes / 60,
+                            vehicle.tripMinutes % 60,
+                            vehicle.tripDistanceKm
+                        ),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { openTripInfo(context) }
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = TextPrimary
+                    )
                 }
-                StatusImage(R.drawable.ic_status_bt, "蓝牙", status.bluetoothOn)
 
-                // 信号：只在用移动数据时显示 4G/5G + 上下行，跟原车一致
-                SignalGlyph(
-                    active = status.cellLevel > 0,
-                    net = status.cellNet,
-                    dataActive = status.mobileDataActive
-                )
+                // 右：蓝牙 / WiFi / 信号 + 5G / 行车记录 / 海拔 / 坡度 + 车辆数据连接状态
+                Row(
+                    modifier = Modifier.align(Alignment.CenterEnd),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    // WiFi 在前、蓝牙在后；WiFi 只有真正连上才显示
+                    if (status.wifiOn) {
+                        StatusImage(R.drawable.ic_status_wifi, "WiFi", true)
+                    }
+                    StatusImage(R.drawable.ic_status_bt, "蓝牙", status.bluetoothOn)
 
-                // 行车记录仪状态：原车图标本身带绿点/灰点，不再统一染色
-                StatusImage(
-                    if (status.dashcamOn == true) R.drawable.ic_status_dvr_on
-                    else R.drawable.ic_status_dvr_off,
-                    "行车记录",
-                    status.dashcamOn == true,
-                    tint = false
-                )
+                    // 信号：只在用移动数据时显示 4G/5G + 上下行，跟原车一致
+                    SignalGlyph(
+                        active = status.cellLevel > 0,
+                        net = status.cellNet,
+                        dataActive = status.mobileDataActive
+                    )
 
-                Icon(
-                    imageVector = Icons.Default.Accessibility,
-                    contentDescription = if (status.connected) "车辆数据已连接" else "车辆数据未连接",
-                    tint = if (status.connected) Success else TextSecondary.copy(alpha = 0.45f),
-                    modifier = Modifier.size(16.dp)
-                )
+                    // 行车记录仪状态：原车图标本身带绿点/灰点，不再统一染色
+                    StatusImage(
+                        if (status.dashcamOn == true) R.drawable.ic_status_dvr_on
+                        else R.drawable.ic_status_dvr_off,
+                        "行车记录",
+                        status.dashcamOn == true,
+                        tint = false
+                    )
 
-                // 消息提醒放在顶栏最右侧
-                NotificationBell(context, notificationCount, notifConnected)
+                    Icon(
+                        imageVector = Icons.Default.Accessibility,
+                        contentDescription = if (status.connected) "车辆数据已连接" else "车辆数据未连接",
+                        tint = if (status.connected) Success else TextSecondary.copy(alpha = 0.45f),
+                        modifier = Modifier.size(16.dp)
+                    )
+
+                    // 消息提醒放在顶栏最右侧
+                    NotificationBell(context, notificationCount, notifConnected)
+                }
             }
         }
     }

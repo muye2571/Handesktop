@@ -30,6 +30,13 @@
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <!-- 软件管家：长按运行中的应用结束它 -->
     <uses-permission android:name="android.permission.KILL_BACKGROUND_PROCESSES" />
+    <!-- 真正结束任务：车机允许 pm grant 签名权限，装上后用 scripts 里的命令授予 -->
+    <uses-permission
+        android:name="android.permission.FORCE_STOP_PACKAGES"
+        tools:ignore="ProtectedPermissions" />
+    <uses-permission
+        android:name="android.permission.REMOVE_TASKS"
+        tools:ignore="ProtectedPermissions" />
 
     <!--
         BYD 车机自带 provider 的普通级权限（protectionLevel=normal），

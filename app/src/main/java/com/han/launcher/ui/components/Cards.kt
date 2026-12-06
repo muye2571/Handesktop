@@ -120,125 +120,135 @@ fun TaskBar(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val shape = RoundedCornerShape(14.dp)
+    // 底栏只圆下面两个角（贴着屏幕底部）
+    val shape = RoundedCornerShape(bottomStart = 14.dp, bottomEnd = 14.dp)
     val climateState by climate.state.collectAsState()
 
+    // 外层只负责尺寸和位置，不裁剪：先铺满纯黑，圆角缺口就是黑色
     Box(
         modifier = modifier
             .fillMaxWidth()
-            // 铺满整个底部：宽度到边、高度等于原车底栏 60dp，四个角都裁圆
+            // 铺满整个底部：宽度到边、高度等于原车底栏 60dp
             .height(60.dp)
-            .clip(shape)
     ) {
-        // 深色半透明玻璃，不依赖壁纸
-        Box(Modifier.fillMaxSize().background(CardBg))
+        Box(Modifier.fillMaxSize().background(Color.Black))
 
-        // 顶部高光边
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(1.dp)
-                .background(Color.White.copy(alpha = 0.15f))
-        )
-
+        // 内层裁剪出圆角，画原来的半透明玻璃背景和内容
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 16.dp, vertical = 6.dp)
+                .clip(shape)
         ) {
-            // 左：返回 / Home / 多任务
-            Row(
-                modifier = Modifier.align(Alignment.CenterStart),
-                verticalAlignment = Alignment.CenterVertically
+            // 深色半透明玻璃，不依赖壁纸
+            Box(Modifier.fillMaxSize().background(CardBg))
+
+            // 顶部高光边
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(Color.White.copy(alpha = 0.15f))
+            )
+
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 16.dp, vertical = 6.dp)
             ) {
-                // 返回只关闭桌面上的面板/弹窗，不再把系统返回发给车机（会退回原车桌面）
-                TaskIcon(painterResource(R.drawable.ic_back_uturn), "返回", onClick = onBack)
-                TaskIcon(Icons.Default.Home, "主页") { launchHome(context) }
-                // 软件管家：四宫格图标
-                TaskIcon(Icons.Default.GridView, "应用与任务", onClick = onApps)
-            }
-
-            // 中：整个空调块（扇叶 + 主驾温度 + A/C 循环风向 + 副驾温度）居中
-            Row(
-                modifier = Modifier.align(Alignment.Center),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                TaskIcon(
-                    painterResource(R.drawable.ic_ms_fan),
-                    "空调总开关",
-                    active = climateState.powerOn,
-                    // 空调总开关打开时，扇叶右下角亮一个绿点
-                    badge = climateState.powerOn
-                ) { climate.setPower(!climateState.powerOn) }
-
-                TempStepper(
-                    temp = climateState.driverTemp,
-                    onMinus = { climate.setDriverTemp(climateState.driverTemp - 1) },
-                    onPlus = { climate.setDriverTemp(climateState.driverTemp + 1) }
-                )
-
-                ClimateCluster(
-                    climateOn = climateState.powerOn,
-                    acOn = climateState.acOn,
-                    ventMode = climateState.ventMode,
-                    fanLevel = climateState.fanLevel,
-                    windMode = climateState.windMode,
-                    // 通风状态下单击 = 进自动模式（等同车机空调界面点「自动」）；
-                    // 之后雪花高亮与否只看车机压缩机状态，不再额外下发指令
-                    onAcClick = {
-                        if (climateState.ventMode) {
-                            climate.setAuto()
-                        } else {
-                            climate.setAc(!climateState.acOn)
-                        }
-                    },
-                    // 长按：进入通风模式（车机会同步）
-                    onAcLongPress = { climate.setVent(true) },
-                    onFanMinus = { climate.setFanLevel(climateState.fanLevel - 1) },
-                    onFanPlus = { climate.setFanLevel(climateState.fanLevel + 1) },
-                    onOpenAc = { launchAcSettings(context) }
-                )
-
-                TempStepper(
-                    temp = climateState.passengerTemp,
-                    onMinus = { climate.setPassengerTemp(climateState.passengerTemp - 1) },
-                    onPlus = { climate.setPassengerTemp(climateState.passengerTemp + 1) }
-                )
-
-                // 内外循环放在副驾温度后面
-                RecircButton(
-                    recircOn = climateState.recirculate,
-                    climateOn = climateState.powerOn
+                // 左：返回 / Home / 多任务
+                Row(
+                    modifier = Modifier.align(Alignment.CenterStart),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    climate.setRecirculate(!climateState.recirculate)
+                    // 返回只关闭桌面上的面板/弹窗，不再把系统返回发给车机（会退回原车桌面）
+                    TaskIcon(painterResource(R.drawable.ic_back_uturn), "返回", onClick = onBack)
+                    TaskIcon(Icons.Default.Home, "主页") { launchHome(context) }
+                    // 软件管家：四宫格图标
+                    TaskIcon(Icons.Default.GridView, "应用与任务", onClick = onApps)
                 }
-            }
 
-            // 右：媒体控制 + 分屏 / 回系统桌面 / 设置
-            Row(
-                modifier = Modifier.align(Alignment.CenterEnd),
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                MediaControlGroup(
-                    context = context,
-                    nowPlaying = nowPlaying,
-                    onPlayPause = onPlayPause,
-                    onNext = onNext
-                )
-                Spacer(Modifier.width(10.dp))
-                TaskIcon(
-                    painterResource(R.drawable.ic_ms_splitscreen),
-                    "分屏",
-                    rotation = 90f
+                // 中：整个空调块（扇叶 + 主驾温度 + A/C 循环风向 + 副驾温度）居中
+                Row(
+                    modifier = Modifier.align(Alignment.Center),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    launchComponent(context, "com.byd.carsettings", "com.byd.carsettings.MainActivity")
+                    TaskIcon(
+                        painterResource(R.drawable.ic_ms_fan),
+                        "空调总开关",
+                        active = climateState.powerOn,
+                        // 空调总开关打开时，扇叶右下角亮一个绿点
+                        badge = climateState.powerOn
+                    ) { climate.setPower(!climateState.powerOn) }
+
+                    TempStepper(
+                        temp = climateState.driverTemp,
+                        onMinus = { climate.setDriverTemp(climateState.driverTemp - 1) },
+                        onPlus = { climate.setDriverTemp(climateState.driverTemp + 1) }
+                    )
+
+                    ClimateCluster(
+                        climateOn = climateState.powerOn,
+                        acOn = climateState.acOn,
+                        ventMode = climateState.ventMode,
+                        fanLevel = climateState.fanLevel,
+                        windMode = climateState.windMode,
+                        // 通风状态下单击 = 进自动模式（等同车机空调界面点「自动」）；
+                        // 之后雪花高亮与否只看车机压缩机状态，不再额外下发指令
+                        onAcClick = {
+                            if (climateState.ventMode) {
+                                climate.setAuto()
+                            } else {
+                                climate.setAc(!climateState.acOn)
+                            }
+                        },
+                        // 长按：进入通风模式（车机会同步）
+                        onAcLongPress = { climate.setVent(true) },
+                        onFanMinus = { climate.setFanLevel(climateState.fanLevel - 1) },
+                        onFanPlus = { climate.setFanLevel(climateState.fanLevel + 1) },
+                        onOpenAc = { launchAcSettings(context) }
+                    )
+
+                    TempStepper(
+                        temp = climateState.passengerTemp,
+                        onMinus = { climate.setPassengerTemp(climateState.passengerTemp - 1) },
+                        onPlus = { climate.setPassengerTemp(climateState.passengerTemp + 1) }
+                    )
+
+                    // 内外循环放在副驾温度后面
+                    RecircButton(
+                        recircOn = climateState.recirculate,
+                        climateOn = climateState.powerOn
+                    ) {
+                        climate.setRecirculate(!climateState.recirculate)
+                    }
                 }
-                TaskIcon(Icons.Default.DesktopWindows, "回系统桌面") {
-                    launchSystemDesktop(context)
+
+                // 右：媒体控制 + 分屏 / 回系统桌面 / 设置
+                Row(
+                    modifier = Modifier.align(Alignment.CenterEnd),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    MediaControlGroup(
+                        context = context,
+                        nowPlaying = nowPlaying,
+                        onPlayPause = onPlayPause,
+                        onNext = onNext
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    TaskIcon(
+                        painterResource(R.drawable.ic_ms_splitscreen),
+                        "分屏",
+                        rotation = 90f
+                    ) {
+                        launchComponent(context, "com.byd.carsettings", "com.byd.carsettings.MainActivity")
+                    }
+                    TaskIcon(Icons.Default.DesktopWindows, "回系统桌面") {
+                        launchSystemDesktop(context)
+                    }
+                    TaskIcon(Icons.Default.Settings, "设置", onClick = onSettings)
                 }
-                TaskIcon(Icons.Default.Settings, "设置", onClick = onSettings)
             }
         }
     }

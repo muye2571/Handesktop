@@ -150,3 +150,22 @@ object DebugHudPrefs {
             .edit().putBoolean(KEY_ENABLED, enabled).apply()
     }
 }
+
+/**
+ * 把当前播放的歌名同步到仪表顶部（BYDAutoInstrumentDevice 通道）。
+ * 系统媒体一变就会覆盖仪表文字，所以要定时重推。
+ */
+object InstrumentTitlePrefs {
+
+    private const val FILE = "han_instrument_title"
+    private const val KEY_ENABLED = "enabled"
+
+    fun isEnabled(context: android.content.Context): Boolean =
+        context.getSharedPreferences(FILE, android.content.Context.MODE_PRIVATE)
+            .getBoolean(KEY_ENABLED, false)
+
+    fun setEnabled(context: android.content.Context, enabled: Boolean) {
+        context.getSharedPreferences(FILE, android.content.Context.MODE_PRIVATE)
+            .edit().putBoolean(KEY_ENABLED, enabled).apply()
+    }
+}

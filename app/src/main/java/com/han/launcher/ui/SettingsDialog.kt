@@ -62,6 +62,7 @@ import com.han.launcher.data.DebugPrefs
 import com.han.launcher.data.DebugHudPrefs
 import com.han.launcher.data.EngineDiagnostics
 import com.han.launcher.data.GlobalBarsPrefs
+import com.han.launcher.data.InstrumentTitlePrefs
 import com.han.launcher.data.LightSdkManager
 import com.han.launcher.data.NativeLightPrefs
 import com.han.launcher.data.NotificationCenter
@@ -127,6 +128,7 @@ fun SettingsDialog(apps: List<AppEntry>, onDismiss: () -> Unit) {
     var clockRight by remember { mutableStateOf(UiPrefs.clockRight.value) }
     var autoLaunch by remember { mutableStateOf(AutoLaunchPrefs.load(context)) }
     var showAutoAppPicker by remember { mutableStateOf(false) }
+    var titleSync by remember { mutableStateOf(InstrumentTitlePrefs.isEnabled(context)) }
     val trafficLight by AmapTrafficLightBus.state.collectAsState()
     val scope = rememberCoroutineScope()
     // 每秒重算一次诊断摘要（这些值在普通对象里，不是 Compose State）
@@ -238,8 +240,20 @@ fun SettingsDialog(apps: List<AppEntry>, onDismiss: () -> Unit) {
 
                 PermissionCard(
                     title = "无障碍服务",
-                    desc = "返回键、读取媒体信息需要",
-                    granted = accessibility
+                    desc = if (accessibility) "已启用：360 方控、滚轮暂停、返回键可用"
+                    else "未启用：360 方控和滚轮暂停会失效（重装后车机会把它摘掉）",
+                    granted = accessibility,
+                    extra = {
+                        TextButtonSmall("一键修复") {
+                            val ok = PermissionUtils.enableAccessibilityService(context)
+                            Toast.makeText(
+                                context,
+                                if (ok) "已重新写入无障碍服务" else "修复失败，需要 WRITE_SECURE_SETTINGS",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                            refresh.intValue++
+                        }
+                    }
                 ) { PermissionUtils.openAccessibilitySettings(context) }
 
                 Spacer(Modifier.height(10.dp))
@@ -445,6 +459,34 @@ fun SettingsDialog(apps: List<AppEntry>, onDismiss: () -> Unit) {
                             TextButtonSmall("立即试一次") { AutoLaunchRunner.runNow(context) }
                         }
                     }
+                }
+
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color.White.copy(alpha = 0.05f))
+                        .padding(horizontal = 16.dp, vertical = 10.dp)
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("歌名同步到仪表", fontSize = 14.sp, color = TextPrimary)
+                        Text(
+                            "把正在播放的歌名推到仪表顶部；系统媒体一变就会被覆盖，开启后会自动重推",
+                            fontSize = 10.sp,
+                            color = TextSecondary
+                        )
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Switch(
+                        checked = titleSync,
+                        onCheckedChange = {
+                            titleSync = it
+                            InstrumentTitlePrefs.setEnabled(context, it)
+                            refresh.intValue++
+                        }
+                    )
                 }
 
                 Spacer(Modifier.height(8.dp))

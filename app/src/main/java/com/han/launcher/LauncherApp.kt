@@ -5,14 +5,17 @@ import android.content.BroadcastReceiver
 import com.han.launcher.data.AmapTrafficLightBus
 import com.han.launcher.data.AutoLaunchRunner
 import com.han.launcher.data.BydClimateDataSource
+import com.han.launcher.data.BydInstrumentDevice
 import com.han.launcher.data.BydVehicleDataSource
 import com.han.launcher.data.ClimateDataSource
 import com.han.launcher.data.ClusterLightDisplay
 import com.han.launcher.data.ClusterTrafficLightBridge
 import com.han.launcher.data.HiddenApi
+import com.han.launcher.data.InstrumentTitlePrefs
 import com.han.launcher.data.LightSdkManager
 import com.han.launcher.data.MockClimateDataSource
 import com.han.launcher.data.NativeLightPrefs
+import com.han.launcher.data.NowPlayingRepository
 import com.han.launcher.data.UiPrefs
 import com.han.launcher.data.MockVehicleDataSource
 import com.han.launcher.data.SystemStatusRepository
@@ -97,6 +100,28 @@ class LauncherApp : Application() {
                 val connected = MediaListenerService.isConnected()
                 if (!connected) MediaListenerService.ensureConnected(this@LauncherApp)
                 delay(if (connected) 60_000L else 15_000L)
+            }
+        }
+
+        // 歌名同步到仪表（设置里的开关）：系统媒体一变就覆盖仪表文字，所以要定时重推
+        val npRepo = NowPlayingRepository(this).also { it.start() }
+        val instrument = BydInstrumentDevice(this)
+        watchdogScope.launch {
+            var lastPushed = ""
+            var lastPushAt = 0L
+            while (isActive) {
+                if (InstrumentTitlePrefs.isEnabled(this@LauncherApp)) {
+                    val title = npRepo.state.value.title
+                    val now = System.currentTimeMillis()
+                    val changed = title.isNotBlank() && title != lastPushed
+                    val due = title.isNotBlank() && now - lastPushAt > 20_000
+                    if (changed || due) {
+                        instrument.pushText(title)
+                        lastPushed = title
+                        lastPushAt = now
+                    }
+                }
+                delay(5_000)
             }
         }
     }

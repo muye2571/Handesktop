@@ -36,6 +36,27 @@ object PermissionUtils {
     }
 
     /**
+     * 直接把本应用的无障碍服务写进系统设置（需要 WRITE_SECURE_SETTINGS，已通过 ADB 授权）。
+     * 车机 ssc_skip 会在重装后把服务从列表里摘掉，用它一键加回来，不用进设置里重新点。
+     */
+    fun enableAccessibilityService(context: Context): Boolean = runCatching {
+        val ours = "${context.packageName}/${context.packageName}.service.LauncherAccessibilityService"
+        val current = Settings.Secure.getString(
+            context.contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+        ).orEmpty()
+        val list = current.split(':').filter { it.isNotBlank() }.toMutableList()
+        if (list.none { it.equals(ours, true) }) list.add(ours)
+        Settings.Secure.putString(
+            context.contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+            list.joinToString(":")
+        )
+        Settings.Secure.putInt(context.contentResolver, Settings.Secure.ACCESSIBILITY_ENABLED, 1)
+        true
+    }.getOrDefault(false)
+
+    /**
      * 是否已授予通知使用权（设置里的「通知使用权 / 通知访问」）。
      * 注意：已授权不等于已绑定，绑定状态看 NotificationCenter.connected。
      */
