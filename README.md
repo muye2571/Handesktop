@@ -211,7 +211,7 @@ status=2 cross=0
 3. **红绿灯选型** — 优先申请原生 SDK 专用 AK；同时做无障碍读高德的兜底实现。
 4. **发动机转速** — `getEngineState()` 改用 `getDeclaredMethod` 并打印失败原因，等发动机真正启动时抓 buffer；目前判断非 BYD 签名应用基本拿不到。
 5. **补测** — 正在运行/结束运行、软件键关闭、行程页、通知面板、调试 HUD、自动化非 BOOT 触发。
-6. **仪表投文字** — `BydInstrumentDevice` 的推送通道还没验证成功，红绿灯即使拿到数据也还没显示到仪表。
+6. **仪表投文字** — 通道已验证：`BYDAutoInstrumentDevice.sendMusicSource()` + `sendMusicState(MUSIC_PLAY)` + `sendMusicName(String)`，实车能显示「红灯 32s」和歌名。注意 `AudioManager` / `BYDAutoMultimediaDevice` 的 `setPlayMediaInfo` 写的是系统媒体信息，仪表不认。
 
 ---
 
