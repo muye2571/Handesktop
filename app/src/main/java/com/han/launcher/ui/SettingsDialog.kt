@@ -372,7 +372,7 @@ fun SettingsDialog(apps: List<AppEntry>, onDismiss: () -> Unit) {
                         Text("启动后自动打开应用", fontSize = 14.sp, color = TextPrimary)
                         Text(
                             "参考千古桌面：桌面启动 ${autoLaunch.openDelaySec} 秒后打开" +
-                                AutoLaunchRunner.label(context, autoLaunch.packageName) +
+                                AutoLaunchRunner.displayName(context, autoLaunch.packageName) +
                                 (if (autoLaunch.backHome) "，${autoLaunch.backHomeSec} 秒后回桌面" else "，不回桌面"),
                             fontSize = 10.sp,
                             color = TextSecondary
@@ -400,9 +400,9 @@ fun SettingsDialog(apps: List<AppEntry>, onDismiss: () -> Unit) {
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                "目标应用：" + AutoLaunchRunner.label(context, autoLaunch.packageName),
+                                "目标应用：" + AutoLaunchRunner.displayName(context, autoLaunch.packageName),
                                 fontSize = 12.sp,
-                                color = if (AutoLaunchRunner.isInstalled(context, autoLaunch.packageName))
+                                color = if (AutoLaunchRunner.isInstalledResolved(context, autoLaunch.packageName))
                                     TextPrimary else Warning,
                                 modifier = Modifier.weight(1f)
                             )

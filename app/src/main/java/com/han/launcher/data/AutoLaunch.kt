@@ -76,20 +76,21 @@ object AutoLaunchRunner {
         val app = context.applicationContext ?: context
         val cfg = AutoLaunchPrefs.load(app)
         if (!cfg.enabled) return
-        if (launchIntent(app, cfg.packageName) == null) {
-            Log.w(TAG, "${cfg.packageName} 没装，跳过自动启动")
+        val pkg = resolvePackage(app, cfg.packageName)
+        if (launchIntent(app, pkg) == null) {
+            Log.w(TAG, "$pkg 没装，跳过自动启动")
             return
         }
         val openTask = Runnable {
-            val ok = launchApp(app, cfg.packageName)
-            Log.i(TAG, "自动启动 ${cfg.packageName} -> $ok")
+            val ok = launchApp(app, pkg)
+            Log.i(TAG, "自动启动 $pkg -> $ok")
             if (ok && cfg.backHome) {
                 handler.postDelayed({ goHome(app) }, cfg.backHomeSec * 1000L)
             }
         }
         armed = openTask
         handler.postDelayed(openTask, cfg.openDelaySec * 1000L)
-        Log.i(TAG, "${cfg.openDelaySec}s 后启动 ${cfg.packageName}，再 ${cfg.backHomeSec}s 回桌面")
+        Log.i(TAG, "${cfg.openDelaySec}s 后启动 $pkg，再 ${cfg.backHomeSec}s 回桌面")
     }
 
     fun cancel() {
@@ -101,12 +102,40 @@ object AutoLaunchRunner {
     fun runNow(context: Context) {
         val app = context.applicationContext ?: context
         val cfg = AutoLaunchPrefs.load(app)
-        val ok = launchApp(app, cfg.packageName)
-        Log.i(TAG, "手动触发 ${cfg.packageName} -> $ok")
+        val pkg = resolvePackage(app, cfg.packageName)
+        val ok = launchApp(app, pkg)
+        Log.i(TAG, "手动触发 $pkg -> $ok")
         if (ok && cfg.backHome) {
             handler.postDelayed({ goHome(app) }, cfg.backHomeSec * 1000L)
         }
     }
+
+    /**
+     * 车机上的 QQ 音乐包名不一定是 com.tencent.qqmusic：
+     * 这台是 com.tencent.qqmusiccar。所以按「包名含 qqmusic」→「应用名含 QQ音乐」
+     * 的顺序兜底解析，解析不到再用配置里的原值。
+     */
+    fun resolvePackage(context: Context, preferred: String): String {
+        if (isInstalled(context, preferred)) return preferred
+        val pm = context.packageManager
+        val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val candidates = runCatching { pm.queryIntentActivities(launcher, 0) }
+            .getOrDefault(emptyList())
+        candidates.firstOrNull {
+            it.activityInfo.packageName.contains("qqmusic", true)
+        }?.let { return it.activityInfo.packageName }
+        candidates.firstOrNull {
+            runCatching { it.loadLabel(pm).toString().contains("QQ音乐") }.getOrDefault(false)
+        }?.let { return it.activityInfo.packageName }
+        return preferred
+    }
+
+    /** 设置页展示用：解析出真实包名后再取应用名 */
+    fun displayName(context: Context, preferred: String): String =
+        label(context, resolvePackage(context, preferred))
+
+    fun isInstalledResolved(context: Context, preferred: String): Boolean =
+        launchIntent(context, resolvePackage(context, preferred)) != null
 
     fun launchIntent(context: Context, pkg: String): Intent? =
         runCatching { context.packageManager.getLaunchIntentForPackage(pkg) }.getOrNull()
