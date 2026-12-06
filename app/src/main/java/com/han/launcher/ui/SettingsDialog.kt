@@ -551,18 +551,24 @@ fun SettingsDialog(apps: List<AppEntry>, onDismiss: () -> Unit) {
                             if (np.title.isBlank()) {
                                 Toast.makeText(context, "当前没有在播的歌", Toast.LENGTH_SHORT).show()
                             } else {
-                                val ok = mediaDevice.write(np.title, np.artist)
-                                Toast.makeText(
-                                    context,
-                                    if (ok) "已写入：${np.title}" else "失败：${mediaDevice.lastResult}",
-                                    Toast.LENGTH_LONG
-                                ).show()
+                                // 走已验证的 BYDAutoInstrumentDevice 通道（v38 实测可写仪表顶部）
+                                val r = instrument.pushText(np.title)
+                                Toast.makeText(context, r, Toast.LENGTH_LONG).show()
                             }
                         }
                         TextButtonSmall("清空仪表文字") {
                             instrument.sendMusicName("")
                             instrument.stopMusic()
                             Toast.makeText(context, "已清空", Toast.LENGTH_SHORT).show()
+                        }
+                        TextButtonSmall("再试媒体信息通道") {
+                            val np = nowPlayingRepo.state.value
+                            val ok = mediaDevice.write(np.title, np.artist)
+                            Toast.makeText(
+                                context,
+                                if (ok) "媒体通道已写入：${np.title}" else "媒体通道失败：${mediaDevice.lastResult}",
+                                Toast.LENGTH_LONG
+                            ).show()
                         }
                     }
                     Spacer(Modifier.height(4.dp))

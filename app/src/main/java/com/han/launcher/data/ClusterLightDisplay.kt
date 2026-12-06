@@ -17,7 +17,11 @@ import android.util.Log
  */
 class ClusterLightDisplay private constructor(context: Context) {
 
-    private val media = BydMultimediaDevice(context)
+    private val app: Context = context.applicationContext ?: context
+    // 仪表顶部文字：v38 实测可用的是 BYDAutoInstrumentDevice 通道；
+    // BYDAutoMultimediaDevice 只是写系统媒体信息，仪表不一定认，作为兜底。
+    private val instrument = BydInstrumentDevice(app)
+    private val media = BydMultimediaDevice(app)
     private var saved: BydMultimediaDevice.Snapshot? = null
     private var lastText = ""
     private var lastWriteAt = 0L
@@ -31,14 +35,15 @@ class ClusterLightDisplay private constructor(context: Context) {
     /** 推一行文字到仪表媒体位；同一句话 800ms 内不重复写 */
     fun show(text: String, force: Boolean = false): Boolean {
         if (text.isEmpty()) return false
-        if (!media.available) {
-            lastResult = "车机没有 MediaInfo 接口"
+        if (!instrument.available && !media.available) {
+            lastResult = "车机没有仪表/媒体接口"
             return false
         }
         val now = System.currentTimeMillis()
         if (!force && text == lastText && now - lastWriteAt < 800) return true
         if (saved == null) saved = runCatching { media.snapshot() }.getOrNull()
-        val ok = media.write(text, ARTIST)
+        // 优先走 BYDAutoInstrumentDevice（v38 实测能写到仪表顶部），失败再退回媒体信息通道
+        val ok = instrument.sendTestPlaying(text) || media.write(text, ARTIST)
         lastText = text
         lastWriteAt = now
         lastResult = if (ok) "已推送「$text」" else "写入失败"
@@ -48,15 +53,19 @@ class ClusterLightDisplay private constructor(context: Context) {
 
     /** 恢复原媒体信息（关开关 / 数据过期时调用） */
     fun clear() {
-        val s = saved ?: return
-        // 原来没有在播的媒体时 fileName 是空串，写回去会让仪表留下「一个音乐符号、没有文字」，
-        // 这种情况干脆不写，交给系统自己更新
-        if (!s.fileName.isNullOrEmpty()) {
-            runCatching { media.write(s.fileName, s.artistName ?: "") }
+        val s = saved
+        // 先清仪表顶部文字
+        runCatching {
+            instrument.sendMusicName("")
+            instrument.stopMusic()
+        }
+        // 原来有在播的歌才还原媒体信息，否则不写空串（会把仪表留成一个音乐符号没文字）
+        if (!s?.fileName.isNullOrEmpty()) {
+            runCatching { media.write(s!!.fileName!!, s.artistName ?: "") }
         }
         saved = null
         lastText = ""
-        lastResult = "已恢复原媒体信息"
+        lastResult = "已清空仪表文字"
         Log.d(TAG, lastResult)
     }
 

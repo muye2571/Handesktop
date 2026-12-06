@@ -60,6 +60,21 @@ class BydInstrumentDevice(context: Context) {
         return sendMusicName(name) != null
     }
 
+    /**
+     * 推文字并回传三步的原始返回码，方便在车机上判断是哪一步被拒。
+     * 返回格式：src=.. state=.. name=..
+     */
+    fun pushText(name: String): String {
+        val src = constant("MUSIC_SOURCE_OTHERS") ?: constant("MUSIC_SOURCE_YUNTING") ?: 0
+        val play = constant("MUSIC_PLAY") ?: 1
+        val rs = sendMusicSource(src)
+        val rp = sendMusicState(play)
+        val rn = sendMusicName(name)
+        val msg = "src($src)=$rs state($play)=$rp name=$rn"
+        Log.i(TAG, "pushText $msg")
+        return msg
+    }
+
     fun stopMusic() {
         val stop = constant("MUSIC_STOP") ?: 0
         sendMusicState(stop)
