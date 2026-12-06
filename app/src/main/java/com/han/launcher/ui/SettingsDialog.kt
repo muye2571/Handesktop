@@ -137,7 +137,10 @@ fun SettingsDialog(apps: List<AppEntry>, onDismiss: () -> Unit) {
             .padding(start = 48.dp, end = 48.dp, top = 18.dp, bottom = 14.dp)
     ) {
             // ---------- 标题 ----------
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(horizontal = 110.dp)
+            ) {
                 Column(
                     modifier = Modifier.pointerInput(Unit) {
                         detectTapGestures(onLongPress = {
@@ -175,6 +178,8 @@ fun SettingsDialog(apps: List<AppEntry>, onDismiss: () -> Unit) {
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
+                    // 车机屏很宽，内容限制在中间一栏，避免一行拉通整个 1280dp
+                    .padding(horizontal = 110.dp)
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
