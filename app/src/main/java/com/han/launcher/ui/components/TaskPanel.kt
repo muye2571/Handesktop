@@ -338,10 +338,10 @@ fun TaskPanel(
             }
             Spacer(Modifier.height(8.dp))
 
-            // 只显示图标、横向排布；剩余高度都留给这一块
+            // 只显示图标、横向排布；从第一行开始排，不垂直居中
             Box(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
-                contentAlignment = Alignment.CenterStart
+                contentAlignment = Alignment.TopStart
             ) {
                 if (recent.isEmpty()) {
                     Text(

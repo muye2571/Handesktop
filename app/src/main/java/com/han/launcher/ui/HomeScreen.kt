@@ -312,7 +312,8 @@ fun TopBar(vehicle: VehicleState, status: SystemStatus) {
     val context = LocalContext.current
     val notificationCount by NotificationCenter.count.collectAsState()
     val notifConnected by NotificationCenter.connected.collectAsState()
-    val shape = RoundedCornerShape(bottomStart = 16.dp, bottomEnd = 16.dp)
+    // 四个角都做圆角：底栏铺满宽度后，上下角都要收边才不突兀
+    val shape = RoundedCornerShape(14.dp)
     val now by produceState(initialValue = Date()) {
         while (true) {
             value = Date()
@@ -420,8 +421,12 @@ fun TopBar(vehicle: VehicleState, status: SystemStatus) {
                 }
                 StatusImage(R.drawable.ic_status_bt, "蓝牙", status.bluetoothOn)
 
-                // 信号：5G 字样显示在信号第一根竖条上方，跟原车一样
-                SignalGlyph(active = status.cellLevel > 0, net = status.cellNet)
+                // 信号：只在用移动数据时显示 4G/5G + 上下行，跟原车一致
+                SignalGlyph(
+                    active = status.cellLevel > 0,
+                    net = status.cellNet,
+                    dataActive = status.mobileDataActive
+                )
 
                 // 行车记录仪状态：原车图标本身带绿点/灰点，不再统一染色
                 StatusImage(
@@ -482,11 +487,11 @@ private fun TempBadge(inCar: Int?, outCar: Int?, valueColor: Color) {
 private const val ComfortLowC = 17
 private const val ComfortHighC = 28
 
-/** 顶栏高度：和原车系统栏对齐（约 36dp / 54px），全局悬浮顶栏也用这个值 */
-const val TOP_BAR_HEIGHT_DP = 36
+/** 顶栏高度：和原车系统栏像素对齐（原车 48px = 32dp），全局悬浮顶栏也用这个值 */
+const val TOP_BAR_HEIGHT_DP = 32
 
-/** 底栏（含上边距）总高度，全局悬浮底栏用这个值 */
-const val BOTTOM_BAR_TOTAL_DP = 58
+/** 底栏（含上边距）总高度，原车 90px = 60dp */
+const val BOTTOM_BAR_TOTAL_DP = 60
 
 /**
  * 顶栏消息铃铛：有活跃通知显示红点，点击拉下通知列表。
@@ -620,10 +625,10 @@ private fun StatusImage(
     )
 }
 
-/** 信号格：4G/5G 字样贴在信号条左上方，尺寸比原车略小 */
+/** 信号格：用移动数据时在信号条左上方显示 4G/5G + 上下行标识 */
 @Composable
-private fun SignalGlyph(active: Boolean, net: String) {
-    // 盒子 20dp：文字紧贴信号条顶部，信号条底边和其他图标对齐
+private fun SignalGlyph(active: Boolean, net: String, dataActive: Boolean) {
+    // 盒子 22dp：文字紧贴信号条顶部，信号条底边和其他图标对齐
     Box(
         modifier = Modifier
             .width(22.dp)
@@ -640,19 +645,30 @@ private fun SignalGlyph(active: Boolean, net: String) {
                 .size(14.dp)
                 .align(Alignment.BottomStart)
         )
-        if (net == "5G" || net == "4G") {
+        if (dataActive && (net == "5G" || net == "4G")) {
             // 原车 5G PNG 透明边太多，缩小后几乎看不见，直接用文字。
-            // 压小到 6sp 并往下、往左挪，贴着信号条第一根柱子
-            Text(
-                text = net,
-                fontSize = 6.sp,
-                lineHeight = 6.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = TextPrimary.copy(alpha = 0.92f),
+            // 压小到 6sp 并往下、往左挪，贴着信号条第一根柱子；后面跟上下行箭头
+            Row(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
-                    .offset(x = (-3).dp, y = (-11).dp)
-            )
+                    .offset(x = (-3).dp, y = (-11).dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = net,
+                    fontSize = 6.sp,
+                    lineHeight = 6.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = TextPrimary.copy(alpha = 0.92f)
+                )
+                Spacer(Modifier.width(1.dp))
+                Text(
+                    text = "↑↓",
+                    fontSize = 5.5.sp,
+                    lineHeight = 5.5.sp,
+                    color = TextPrimary.copy(alpha = 0.75f)
+                )
+            }
         }
     }
 }

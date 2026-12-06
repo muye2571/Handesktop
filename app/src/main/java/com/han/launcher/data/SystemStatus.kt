@@ -30,6 +30,8 @@ data class SystemStatus(
     val wifiOn: Boolean = false,
     val cellLevel: Int = 0,
     val cellNet: String = "",
+    /** 当前是否在用移动数据上网（原车只有这时才显示 4G/5G 字样） */
+    val mobileDataActive: Boolean = false,
     val dashcamOn: Boolean? = null,
     val inCarTempC: Int? = null,
     val outCarTempC: Int? = null,
@@ -76,6 +78,7 @@ class SystemStatusRepository(context: Context) {
             wifiOn = wifiOn(),
             cellLevel = cellLevel(),
             cellNet = cellNet(),
+            mobileDataActive = mobileDataActive(),
             dashcamOn = cabin.dashcamOn(),
             inCarTempC = cabin.inCarTempC(),
             outCarTempC = cabin.outCarTempC(),
@@ -105,8 +108,20 @@ class SystemStatusRepository(context: Context) {
         }
     }.onFailure { Log.d(TAG, "WiFi 状态读取失败: ${it.message}") }.getOrDefault(false)
 
-    private fun cellLevel(): Int = runCatching {
-        if (android.os.Build.VERSION.SDK_INT < 28) return 0
+    /**
+     * 当前默认网络是不是移动数据。
+     * 原车只在走 4G/5G 流量时才在信号条旁显示制式，连 WiFi 时不显示。
+     */
+    private fun mobileDataActive(): Boolean = runCatching {
+        val cm = app.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            ?: return false
+        val net = cm.activeNetwork ?: return false
+        val caps = cm.getNetworkCapabilities(net) ?: return false
+        caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) &&
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    }.getOrDefault(false)
+
+    private fun cellLevel(): Int = runCatching {        if (android.os.Build.VERSION.SDK_INT < 28) return 0
         val tm = app.getSystemService(Context.TELEPHONY_SERVICE) as TelephonyManager
         tm.signalStrength?.level ?: 0
     }.onFailure { Log.d(TAG, "信号读取失败: ${it.message}") }.getOrDefault(0)

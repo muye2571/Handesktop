@@ -120,15 +120,14 @@ fun TaskBar(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val shape = RoundedCornerShape(18.dp)
+    val shape = RoundedCornerShape(14.dp)
     val climateState by climate.state.collectAsState()
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            // 底栏贴屏幕底部，只留左右和上边距；高度对齐原车底栏（约 52dp）
-            .padding(start = 60.dp, end = 60.dp, top = 6.dp)
-            .height(52.dp)
+            // 铺满整个底部：宽度到边、高度等于原车底栏 60dp，四个角都裁圆
+            .height(60.dp)
             .clip(shape)
     ) {
         // 深色半透明玻璃，不依赖壁纸

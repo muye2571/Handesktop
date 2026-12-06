@@ -49,7 +49,11 @@ class ClusterLightDisplay private constructor(context: Context) {
     /** 恢复原媒体信息（关开关 / 数据过期时调用） */
     fun clear() {
         val s = saved ?: return
-        runCatching { media.write(s.fileName ?: "", s.artistName ?: "") }
+        // 原来没有在播的媒体时 fileName 是空串，写回去会让仪表留下「一个音乐符号、没有文字」，
+        // 这种情况干脆不写，交给系统自己更新
+        if (!s.fileName.isNullOrEmpty()) {
+            runCatching { media.write(s.fileName, s.artistName ?: "") }
+        }
         saved = null
         lastText = ""
         lastResult = "已恢复原媒体信息"

@@ -204,11 +204,21 @@ class BydVehicleDevice(context: Context) {
 
     private fun callBytes(instance: Any?, cls: Class<*>?, name: String): ByteArray? {
         if (instance == null || cls == null) return null
-        val m = runCatching {
-            cls.methods.first { it.name == name && it.parameterTypes.isEmpty() }
-        }.getOrNull() ?: return null
-        return runCatching { m.invoke(instance) as? ByteArray }
-            .onFailure { Log.w(TAG, "$name 调用失败", it) }
+        // 先用 getDeclaredMethod（能拿到 methods 列表里被 hiddenapi 过滤掉的），
+        // 失败再退回 methods；两条路都记日志，方便在车机上判断是「方法不存在」还是「调用被拒」
+        val m = runCatching { cls.getDeclaredMethod(name) }
+            .onFailure { Log.d(TAG, "getDeclaredMethod($name) 失败: ${it.message}") }
+            .getOrNull()
+            ?: runCatching {
+                cls.methods.first { it.name == name && it.parameterTypes.isEmpty() }
+            }.getOrElse {
+                Log.w(TAG, "$name 在 methods 里也找不到: ${it.message}")
+                return null
+            }
+        return runCatching {
+            m.isAccessible = true
+            m.invoke(instance) as? ByteArray
+        }.onFailure { Log.w(TAG, "$name 调用失败: ${it.message}") }
             .getOrNull()
     }
 

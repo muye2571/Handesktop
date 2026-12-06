@@ -103,6 +103,8 @@ class OverlayBarsService : Service() {
         nowPlayingRepo = NowPlayingRepository(this).also { it.start() }
 
         buildViews()
+        // 老版本用 policy_control 隐藏过系统栏，这里一次性还原，避免残留导致应用内容被顶到全屏
+        setSystemBarsHidden(false)
         startWatchingForeground()
     }
 
@@ -110,6 +112,8 @@ class OverlayBarsService : Service() {
         scope.cancel()
         removeBars()
         runCatching { nowPlayingRepo.stop() }
+        // 服务停了（用户关掉开关）：把原车系统栏还回去
+        if (!OverlayDesktopService.isShowing) setSystemBarsHidden(false)
         owner.onDestroy()
         super.onDestroy()
     }
@@ -213,8 +217,9 @@ class OverlayBarsService : Service() {
         if (showing) return
         val top = topView ?: return
         val bottom = bottomView ?: return
-        // TYPE_APPLICATION_OVERLAY 在系统状态栏/导航栏下面，先把原车顶栏底栏藏掉，
-        // 否则我们的两条栏会被压在系统栏后面。
+        // 系统栏的窗口层级比 TYPE_APPLICATION_OVERLAY 高，不隐藏的话我们的栏会被压在下面，
+        // 所以只能把原车顶栏底栏藏起来，再在同一个位置画自己的。
+        // 代价：应用会按「全屏」重新布局，顶部/底部这么高的一条会被我们的栏盖住。
         setSystemBarsHidden(true)
         runCatching { windowManager.addView(top, topParams()) }
         runCatching { windowManager.addView(bottom, bottomParams()) }
@@ -226,8 +231,8 @@ class OverlayBarsService : Service() {
         topView?.let { runCatching { windowManager.removeView(it) } }
         bottomView?.let { runCatching { windowManager.removeView(it) } }
         showing = false
-        // 悬浮桌面正在显示时由它自己管理 system bars，不要抢
-        if (!OverlayDesktopService.isShowing) setSystemBarsHidden(false)
+        // 这里不恢复系统栏：汉桌面自己也要靠「系统栏已隐藏」才能显示自己的顶栏。
+        // 只有服务真正销毁（用户关掉开关）时才还原。
     }
 
     /** 需要 WRITE_SECURE_SETTINGS（已通过 ADB 授权） */

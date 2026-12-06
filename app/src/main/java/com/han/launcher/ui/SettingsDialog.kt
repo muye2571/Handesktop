@@ -65,6 +65,7 @@ import com.han.launcher.data.GlobalBarsPrefs
 import com.han.launcher.data.LightSdkManager
 import com.han.launcher.data.NativeLightPrefs
 import com.han.launcher.data.NotificationCenter
+import com.han.launcher.data.NowPlayingRepository
 import com.han.launcher.data.SteeringWheelPrefs
 import com.han.launcher.data.UiPrefs
 import com.han.launcher.data.WheelDiagnostics
@@ -117,6 +118,7 @@ fun SettingsDialog(apps: List<AppEntry>, onDismiss: () -> Unit) {
     var mediaLine by remember { mutableStateOf("") }
     var savedMedia by remember { mutableStateOf<BydMultimediaDevice.Snapshot?>(null) }
     val mediaDevice = remember { BydMultimediaDevice(context) }
+    val nowPlayingRepo = remember { NowPlayingRepository(context).also { it.start() } }
     val clusterSession = remember { ClusterTestSession(context) }
     val instrument = remember {
         BydInstrumentDevice(context).also { it.logConstants() }
@@ -539,6 +541,28 @@ fun SettingsDialog(apps: List<AppEntry>, onDismiss: () -> Unit) {
                         }
                         TextButtonSmall("清除红绿灯") {
                             AmapTrafficLightBus.clear()
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    // 仪表现在常驻一个音乐符号没内容，说明系统媒体信息被写过空串
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        TextButtonSmall("把当前歌名写回仪表") {
+                            val np = nowPlayingRepo.state.value
+                            if (np.title.isBlank()) {
+                                Toast.makeText(context, "当前没有在播的歌", Toast.LENGTH_SHORT).show()
+                            } else {
+                                val ok = mediaDevice.write(np.title, np.artist)
+                                Toast.makeText(
+                                    context,
+                                    if (ok) "已写入：${np.title}" else "写入失败",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        }
+                        TextButtonSmall("清空仪表文字") {
+                            instrument.sendMusicName("")
+                            instrument.stopMusic()
+                            Toast.makeText(context, "已清空", Toast.LENGTH_SHORT).show()
                         }
                     }
                     Spacer(Modifier.height(4.dp))
